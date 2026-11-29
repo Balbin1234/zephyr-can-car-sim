@@ -1,0 +1,27 @@
+# https://editorconfig.org — basic whitespace rules every editor understands.
+# (VS Code needs the "EditorConfig for VS Code" extension; see .vscode/extensions.json.)
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+indent_size = 4
+
+[*.{yml,yaml,json}]
+indent_size = 2
+
+# Zephyr's Kconfig and devicetree files are tab-indented upstream; match that
+# so snippets copied from Zephyr docs and samples drop in cleanly.
+[{Kconfig*,*.dts,*.dtsi,*.overlay}]
+indent_style = tab
+indent_size = 8
+
+[Makefile]
+indent_style = tab
+
+# Two trailing spaces are a hard line break in Markdown, so don't strip them.
+[*.md]
+trim_trailing_whitespace = false

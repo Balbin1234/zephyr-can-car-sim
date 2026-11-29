@@ -1,0 +1,49 @@
+# One style for all of our own C and C++ (sim/, ecus/, common/).
+# Tuned to match the existing code in sim/src. Needs clang-format >= 18
+# (Ubuntu 24.04: sudo apt install clang-format). Run: scripts/format.sh
+---
+BasedOnStyle: LLVM
+Standard: c++20
+ColumnLimit: 100
+IndentWidth: 4
+AccessModifierOffset: -4
+
+# Function bodies open on their own line; control statements keep '{' on the
+# same line:   void f()      if (x) {
+#              {               ...
+BreakBeforeBraces: Custom
+BraceWrapping:
+  AfterFunction: true
+
+# Always use braces, even for one-line if/for/while bodies (cheap insurance
+# against the classic "added a second line, forgot the braces" bug; also what
+# MISRA-style embedded guidelines ask for).
+InsertBraces: true
+AllowShortFunctionsOnASingleLine: Inline
+AllowShortLambdasOnASingleLine: All
+
+PointerAlignment: Left
+DerivePointerAlignment: false
+
+AlignConsecutiveAssignments: Consecutive
+# Keep hand-aligned trailing comments as written.
+AlignTrailingComments:
+  Kind: Leave
+
+# Case-insensitive so <glad/gl.h> stays above <SDL3/...>; glad must be
+# included before anything else that might pull in GL headers.
+SortIncludes: CaseInsensitive
+IncludeBlocks: Preserve
+
+InsertNewlineAtEOF: true
+FixNamespaceComments: true
+
+# Zephyr's iteration macros, so they are formatted like for-loops.
+# Add more from zephyr/.clang-format when you start using them.
+ForEachMacros:
+  - SYS_SLIST_FOR_EACH_NODE
+  - SYS_SLIST_FOR_EACH_CONTAINER
+  - SYS_DLIST_FOR_EACH_NODE
+  - SYS_DLIST_FOR_EACH_CONTAINER
+  - STRUCT_SECTION_FOREACH
+...

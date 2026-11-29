@@ -1,1 +1,12 @@
-* eol=lf text=auto
+# Store text with LF in the repo and check it out with LF everywhere,
+# so files edited from Windows (via \\wsl.localhost) never get CRLF.
+* text=auto eol=lf
+
+# Never touch line endings or try to diff these.
+*.png  binary
+*.jpg  binary
+*.gif  binary
+*.webp binary
+*.mp4  binary
+*.pdf  binary
+*.blf  binary
