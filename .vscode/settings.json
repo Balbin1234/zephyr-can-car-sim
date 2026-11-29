@@ -1,3 +1,4 @@
 {
-    "cmake.sourceDirectory": "/home/albin/dev/zephyr-can-car-sim/sim"
+    "cmake.sourceDirectory": "${workspaceFolder}/sim",
+    "cmake.buildDirectory": "${workspaceFolder}/build/sim"
 }

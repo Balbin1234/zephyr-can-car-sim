@@ -1,1 +1,48 @@
+# Note: in .gitignore a '#' only starts a comment at the beginning of a line,
+# so every comment below sits on its own line.
+
+# --- Build output ------------------------------------------------------------
+# Convention: all builds go to build/<target> (build/sim, build/powertrain, ...)
 build/
+build-*/
+# CLion's default build folders
+cmake-build-*/
+# Zephyr Twister test runs
+twister-out*/
+
+# CMakePresets.json is shared and committed; user presets are personal.
+CMakeUserPresets.json
+
+# --- Zephyr / west -------------------------------------------------------------
+# The west workspace (.west/, zephyr/, modules/) should live *outside* this
+# repo. This line is only a safety net in case west is initialised in here.
+.west/
+
+# --- Editors and language servers --------------------------------------------
+# VS Code: share only project-wide settings, keep personal ones local.
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+!.vscode/launch.json
+.idea/
+*.swp
+*~
+# clangd index, and the compile_commands.json symlink some people put at root
+.cache/
+/compile_commands.json
+
+# --- Python (scripts, Zephyr tooling) -----------------------------------------
+__pycache__/
+*.py[cod]
+.venv/
+
+# --- Runtime artefacts ---------------------------------------------------------
+*.log
+perf.data*
+# Dear ImGui window layout, if/when the sim gets a debug UI
+imgui.ini
+
+# --- OS clutter -----------------------------------------------------------------
+.DS_Store
+Thumbs.db
+desktop.ini

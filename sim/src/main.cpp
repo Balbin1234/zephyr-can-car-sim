@@ -17,8 +17,8 @@ const char* glString(GLenum name)
 
 // OpenGL 4.3+ can report errors as they happen, instead of polling glGetError().
 void GLAD_API_PTR glDebugCallback(GLenum /*source*/, GLenum /*type*/, GLuint /*id*/,
-                                  GLenum severity, GLsizei /*length*/,
-                                  const GLchar* message, const void* /*userParam*/)
+                                  GLenum severity, GLsizei /*length*/, const GLchar* message,
+                                  const void* /*userParam*/)
 {
     if (severity == GL_DEBUG_SEVERITY_NOTIFICATION) {
         return;   // driver chatter, not problems
@@ -78,7 +78,7 @@ int main(int /*argc*/, char* /*argv*/[])
     glDebugMessageCallback(glDebugCallback, nullptr);
 
     // The framebuffer can differ from the window size (display scaling), so ask for it.
-    int fbWidth = 0;
+    int fbWidth  = 0;
     int fbHeight = 0;
     SDL_GetWindowSizeInPixels(window, &fbWidth, &fbHeight);
     glViewport(0, 0, fbWidth, fbHeight);
