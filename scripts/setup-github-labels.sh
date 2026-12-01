@@ -23,6 +23,5 @@ label "area:common"   "5319e7" "Shared CAN definitions (common/)"
 label "area:ci"       "bfd4f2" "Build, CI, scripts"
 
 # Planning
-label "planning"      "ededed" "Weekly plan issue"
 label "blocked"       "b60205" "Waiting on something else"
 label "idea"          "f9d0c4" "Maybe later; not planned yet"

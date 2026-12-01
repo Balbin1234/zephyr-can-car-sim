@@ -69,19 +69,23 @@ ECU build instructions will follow with milestone M4.
 - [x] **M0 – Foundations**: repo layout, formatting, conventions
 - [x] **M1 – Window**: SDL3 + OpenGL 4.5 core context in WSLg
 - [ ] **M2 – Car on screen**: top-down rendering, kinematic bicycle model, keyboard input
+  - [ ] Draw the car as a rectangle (shader, vertex buffer)
+  - [ ] Keyboard input: throttle, brake, steering
+  - [ ] Kinematic bicycle model on a fixed time step
+  - [ ] Camera follows the car; simple ground grid
 - [ ] **M3 – Virtual bus**: `vcan0` setup script, SocketCAN in the sim, shared message definitions in `common/`
 - [ ] **M4 – First ECU**: Zephyr app on `native_sim` that reads sensor frames and sends actuator commands
 - [ ] **M5 – More ECUs**: e.g. brake/ABS, body/lights; heartbeats and timeout handling
 - [ ] **M6 – CI**: GitHub Actions builds sim + ECUs, format check, Twister tests
 - [ ] **M7 – Polish**: HUD with bus traffic, logging/replay with `candump`, demo video
 
-Progress is tracked in [GitHub milestones](../../milestones) and the
-[devlog](docs/devlog.md).
+The current milestone is broken into tasks; later ones get theirs when work
+starts. Week-by-week progress is in the [devlog](docs/devlog.md).
 
 ## Contributing / conventions
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for commit messages, branches and the
-weekly planning workflow.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for commit messages, branches and
+planning.
 
 ## License
 

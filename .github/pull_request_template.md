@@ -7,4 +7,4 @@
 - [ ] `scripts/format.sh --check` passes
 - [ ] Ran it: <!-- what you did and saw -->
 
-Closes #
+<!-- If there is an issue: Closes #N -->
