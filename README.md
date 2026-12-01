@@ -56,11 +56,15 @@ Tested on Ubuntu 24.04 under WSL2 (WSLg for the window).
 # Prerequisites (TODO: complete with the SDL3 X11 dev packages you installed)
 sudo apt install build-essential cmake git python3-jinja2 clang-format
 
-# Build and run the simulator
-cmake -S sim -B build/sim
-cmake --build build/sim -j
+# Build and run the simulator (Debug by default; add --release for an optimised build)
+scripts/run.sh
+
+# Or step by step
+scripts/build.sh            # configures on first run, then builds into build/sim
 ./build/sim/car_sim
 ```
+
+From PowerShell on Windows: `wsl -d ubuntu-24.04 --cd ~/dev/zephyr-can-car-sim scripts/run.sh`
 
 ECU build instructions will follow with milestone M4.
 

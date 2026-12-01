@@ -8,6 +8,8 @@ Small helper scripts for development and CI. Conventions:
 
 | Script                    | Purpose                                              |
 |---------------------------|------------------------------------------------------|
+| `build.sh`                | Configure (if needed) and build the simulator into `build/sim` (`--release`, `--debug`, `--clean`) |
+| `run.sh`                  | Build incrementally, then run `car_sim` (`--no-build`; `-- <args>` go to the app) |
 | `format.sh`               | Run clang-format on all tracked C/C++ files (`--check` for CI) |
 | `setup-github-labels.sh`  | Create the issue labels used for planning (needs `gh`) |
 
