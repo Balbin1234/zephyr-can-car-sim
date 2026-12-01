@@ -1,14 +1,12 @@
 # Devlog
 
 A short weekly log: what got done, what I learned, what broke. Newest week
-on top. Five minutes every Sunday; link the weekly plan issue and the PRs.
+on top. Five minutes every Sunday; link PRs where useful.
 
 Template:
 
 ```markdown
 ## Week NN — YYYY-MM-DD
-
-**Plan:** #<weekly plan issue>
 
 **Done**
 - ...
@@ -26,8 +24,6 @@ Template:
 ---
 
 ## Week 48 — 2026-11-29
-
-**Plan:** — (planning via Issues starts next week)
 
 **Done**
 - Normalised line endings to LF (`.gitattributes`).
