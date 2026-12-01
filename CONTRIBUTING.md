@@ -5,9 +5,14 @@ reviewed-by-PR merges, readable history. These rules are short on purpose.
 
 ## Branches
 
-- `main` is always buildable. Never commit to it directly; everything lands
-  through a pull request.
-- One branch per task, short-lived (hours to a few days):
+- `main` is always buildable and runnable.
+- **Branch + PR** for real work: a roadmap task, anything that takes more
+  than one sitting, might break the build, or is an experiment.
+- **Commit directly to `main`** only for trivial, obviously-correct changes:
+  typos, devlog entries, ticking a roadmap box, a tested one-line config
+  tweak. Test: *could this commit leave `main` broken?* If yes, branch.
+- One branch per task, short-lived (hours to a few days), usually with
+  several commits that get squashed on merge:
 
   ```
   <type>/<short-description>
