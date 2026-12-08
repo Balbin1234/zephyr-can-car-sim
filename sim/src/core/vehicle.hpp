@@ -42,6 +42,11 @@ struct VehicleCommand {
 // Kinematic bicycle model: the state `dt` seconds later, with `command`
 // applied for the whole step. A pure function (no hidden state, no clock),
 // so the same inputs always give the same result.
-// See docs/labs/w2-3-bicycle-model.md.
+//
+//   x' = v cos(heading)    y' = v sin(heading)    heading' = v tan(steer) / wheelbase
+//
+// The steering moves toward the request at most maxSteerRate and stays within
+// +-maxSteerAngle; speed changes by throttle, brake, rolling resistance and
+// drag, and never goes below 0. Heading is not wrapped.
 VehicleState stepVehicle(const VehicleState& state, const VehicleCommand& command,
                          const VehicleParams& params, double dt);
