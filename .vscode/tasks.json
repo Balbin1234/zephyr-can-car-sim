@@ -1,0 +1,65 @@
+{
+    // Build tasks for the simulator. They wrap scripts/build.sh so VS Code,
+    // the terminal and CI all build the same way.
+    //   Ctrl+Shift+B  -> "sim: build (debug)"
+    //   F5            -> runs "sim: build (debug)" first (see launch.json)
+    "version": "2.0.0",
+    "options": {
+        "cwd": "${workspaceFolder}"
+    },
+    "presentation": {
+        "reveal": "silent",
+        "revealProblems": "onProblem",
+        "clear": true
+    },
+    "tasks": [
+        {
+            "label": "sim: build (debug)",
+            "detail": "scripts/build.sh --debug",
+            "type": "shell",
+            "command": "${workspaceFolder}/scripts/build.sh",
+            "args": ["--debug"],
+            "group": {
+                "kind": "build",
+                "isDefault": true
+            },
+            // Ninja runs the compiler from build/sim, so relative paths in
+            // error messages are resolved against that folder.
+            "problemMatcher": {
+                "base": "$gcc",
+                "fileLocation": ["autoDetect", "${workspaceFolder}/build/sim"]
+            }
+        },
+        {
+            "label": "sim: build (release)",
+            "detail": "scripts/build.sh --release",
+            "type": "shell",
+            "command": "${workspaceFolder}/scripts/build.sh",
+            "args": ["--release"],
+            "group": "build",
+            "problemMatcher": {
+                "base": "$gcc",
+                "fileLocation": ["autoDetect", "${workspaceFolder}/build/sim"]
+            }
+        },
+        {
+            "label": "sim: clean rebuild (debug)",
+            "detail": "scripts/build.sh --clean --debug (re-fetches dependencies)",
+            "type": "shell",
+            "command": "${workspaceFolder}/scripts/build.sh",
+            "args": ["--clean", "--debug"],
+            "group": "build",
+            "problemMatcher": {
+                "base": "$gcc",
+                "fileLocation": ["autoDetect", "${workspaceFolder}/build/sim"]
+            }
+        },
+        {
+            "label": "format",
+            "detail": "scripts/format.sh",
+            "type": "shell",
+            "command": "${workspaceFolder}/scripts/format.sh",
+            "problemMatcher": []
+        }
+    ]
+}
