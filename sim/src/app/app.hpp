@@ -1,0 +1,51 @@
+#pragma once
+
+#include "core/simulation.hpp"
+#include "platform/window.hpp"
+
+#include <cstdint>
+
+// The application: owns the window and the simulation and runs the main loop.
+//
+// Each frame:  measure wall time -> handle events -> run as many fixed physics
+// steps as that time allows -> render -> pace the frame.
+// Physics always advances in steps of exactly kDt (10 ms), whatever the frame
+// rate; leftover time carries over in the accumulator.
+//
+// Later steps add members here: a renderer (step 2), keyboard input (step 3),
+// the HUD (step 5) and, in M3, the CAN interface.
+class App {
+public:
+    App(); // throws std::runtime_error if the window can't be created
+    App(const App&)            = delete;
+    App& operator=(const App&) = delete;
+
+    void run(); // returns when the window is closed
+
+private:
+    void handleEvents();
+    void handleKey(const SDL_KeyboardEvent& key);
+    int stepSimulation(double frameTime); // returns the number of steps taken
+    void render();
+    void paceFrame(double frameStart);
+    void recordFrame(double frameStart, int steps, bool clamped);
+
+    // Counters for the once-per-second report on stdout.
+    struct Stats {
+        double windowStart   = 0.0; // [s] when this one-second window began
+        int frames           = 0;
+        std::uint64_t steps  = 0;
+        int maxStepsPerFrame = 0;
+        int clampedFrames    = 0; // frames whose time was cut to kMaxFrameTime
+    };
+
+    Window window_; // first: everything after it may need the GL context
+    Simulation sim_;
+    VehicleCommand command_{}; // held until replaced; the keyboard sets it in step 3
+    double accumulator_ = 0.0; // [s] wall time not yet simulated, always < kDt after a frame
+    double alpha_       = 0.0; // [0..1) accumulator_ / kDt, for interpolation in step 3
+    double startTime_   = 0.0; // [s] wall time when run() started
+    bool running_       = true;
+    bool capFrameRate_  = false; // true when vsync is unavailable
+    Stats stats_{};
+};
