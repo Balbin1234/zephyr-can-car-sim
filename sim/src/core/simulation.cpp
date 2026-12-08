@@ -4,10 +4,8 @@ Simulation::Simulation(const VehicleParams& params) : params_(params) {}
 
 void Simulation::step(const VehicleCommand& command, double dt)
 {
-    previous_ = current_;
-
-    // Step 3: the kinematic bicycle model updates current_ here.
-
+    previous_    = current_;
+    current_     = stepVehicle(current_, command, params_, dt);
     lastCommand_ = command;
     time_ += dt;
     ++tickCount_;

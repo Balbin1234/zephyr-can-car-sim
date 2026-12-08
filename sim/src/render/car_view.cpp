@@ -34,6 +34,17 @@ CarFrame frameOf(const VehicleState& state)
 
 } // namespace
 
+VehicleState interpolate(const VehicleState& previous, const VehicleState& current, double alpha)
+{
+    return {
+        .x          = std::lerp(previous.x, current.x, alpha),
+        .y          = std::lerp(previous.y, current.y, alpha),
+        .heading    = std::lerp(previous.heading, current.heading, alpha),
+        .speed      = std::lerp(previous.speed, current.speed, alpha),
+        .steerAngle = std::lerp(previous.steerAngle, current.steerAngle, alpha),
+    };
+}
+
 glm::dvec2 carBodyCenter(const VehicleState& state, const VehicleParams& params)
 {
     const CarFrame car = frameOf(state);

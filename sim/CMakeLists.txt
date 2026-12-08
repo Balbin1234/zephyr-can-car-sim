@@ -90,6 +90,7 @@ target_link_libraries(sim_core
 add_executable(car_sim
     src/main.cpp
     src/app/app.cpp
+    src/platform/keyboard.cpp
     src/platform/window.cpp
     src/render/camera2d.cpp
     src/render/car_view.cpp
@@ -105,3 +106,13 @@ target_link_libraries(car_sim PRIVATE
     glad_gl_core_45
     project_warnings
 )
+
+# --- Tests -------------------------------------------------------------------
+# Plain executables that link sim_core only (no window, no GL), registered with
+# CTest. Run them with scripts/test.sh.
+enable_testing()
+
+add_executable(vehicle_test tests/vehicle_test.cpp)
+set_target_properties(vehicle_test PROPERTIES CXX_EXTENSIONS OFF)
+target_link_libraries(vehicle_test PRIVATE sim_core project_warnings)
+add_test(NAME vehicle COMMAND vehicle_test)

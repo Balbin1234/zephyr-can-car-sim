@@ -14,8 +14,8 @@
 // Physics always advances in steps of exactly kDt (10 ms), whatever the frame
 // rate; leftover time carries over in the accumulator.
 //
-// Later steps add members here: keyboard input (step 3), the HUD (step 5)
-// and, in M3, the CAN interface.
+// Later steps add members here: the HUD (step 5) and, in M3, the CAN
+// interface, which will produce command_ instead of the keyboard.
 class App {
 public:
     App(); // throws std::runtime_error if the window can't be created
@@ -46,9 +46,9 @@ private:
     Renderer renderer_; // GL objects: created after, and destroyed before, the context
     Camera2D camera_{};
     Simulation sim_;
-    VehicleCommand command_{}; // held until replaced; the keyboard sets it in step 3
+    VehicleCommand command_{}; // from the keyboard, sampled once per frame
     double accumulator_ = 0.0; // [s] wall time not yet simulated, always < kDt after a frame
-    double alpha_       = 0.0; // [0..1) accumulator_ / kDt, for interpolation in step 3
+    double alpha_       = 0.0; // [0..1) accumulator_ / kDt: where to draw between two steps
     double startTime_   = 0.0; // [s] wall time when run() started
     bool running_       = true;
     bool capFrameRate_  = false; // true when vsync is unavailable

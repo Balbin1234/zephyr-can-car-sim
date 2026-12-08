@@ -3,6 +3,7 @@
 
 #include "app/app.hpp"
 
+#include "platform/keyboard.hpp"
 #include "render/car_view.hpp"
 
 #include <algorithm>
@@ -41,7 +42,8 @@ App::App() : window_("Car Sim", kWindowWidth, kWindowHeight), sim_(VehicleParams
     camera_.pixelsPerMeter = kPixelsPerMeter;
     setViewport(window_.framebufferSize());
 
-    std::cout << "keys: Esc quit | F11 toggle frame cap | F12 freeze 1 s (tests the clamp)\n";
+    std::cout << "drive: Up/W throttle | Down/S brake | Left/A, Right/D steer\n"
+              << "keys:  Esc quit | F11 toggle frame cap | F12 freeze 1 s (tests the clamp)\n";
 }
 
 void App::run()
@@ -61,7 +63,10 @@ void App::run()
         const bool clamped     = rawFrameTime > kMaxFrameTime;
         const double frameTime = std::min(rawFrameTime, kMaxFrameTime);
 
-        handleEvents(); // before stepping, so the steps use the newest input
+        handleEvents(); // also updates SDL's key state
+        // Sample the driver once per frame; every physics step this frame
+        // uses that command (sample-and-hold, like a real actuator input).
+        command_        = readKeyboardCommand(sim_.current(), sim_.params());
         const int steps = stepSimulation(frameTime);
         render();
         window_.swap();
@@ -139,8 +144,8 @@ void App::setViewport(glm::ivec2 framebufferSize)
 
 void App::render()
 {
-    // Step 3 draws lerp(previous, current, alpha_) here instead of current().
-    const VehicleState& car = sim_.current();
+    // Draw where the car is *now*, between the last two physics steps.
+    const VehicleState car = interpolate(sim_.previous(), sim_.current(), alpha_);
 
     camera_.center = carBodyCenter(car, sim_.params()); // follow the car, north-up
     renderer_.beginFrame(camera_);
