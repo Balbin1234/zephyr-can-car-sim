@@ -3,6 +3,8 @@
 
 #include "app/app.hpp"
 
+#include "render/car_view.hpp"
+
 #include <algorithm>
 #include <format>
 #include <iostream>
@@ -15,6 +17,8 @@ constexpr int kWindowHeight = 720;
 constexpr double kDt              = 0.01;       // [s] physics step -> 100 Hz
 constexpr double kMaxFrameTime    = 0.25;       // [s] clamp -> at most 25 steps per frame
 constexpr double kTargetFrameTime = 1.0 / 60.0; // [s] frame cap when vsync is unavailable
+
+constexpr double kPixelsPerMeter = 20.0; // camera zoom: 64 m x 36 m visible at 1280x720
 
 // Wall-clock time in seconds since SDL_Init. Converting before dividing
 // matters: SDL_GetTicksNS() is an integer, and integer division would
@@ -34,8 +38,8 @@ App::App() : window_("Car Sim", kWindowWidth, kWindowHeight), sim_(VehicleParams
     }
 
     // The framebuffer can differ from the window size (display scaling), so ask for it.
-    const glm::ivec2 fb = window_.framebufferSize();
-    glViewport(0, 0, fb.x, fb.y);
+    camera_.pixelsPerMeter = kPixelsPerMeter;
+    setViewport(window_.framebufferSize());
 
     std::cout << "keys: Esc quit | F11 toggle frame cap | F12 freeze 1 s (tests the clamp)\n";
 }
@@ -81,7 +85,7 @@ void App::handleEvents()
             handleKey(event.key);
             break;
         case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
-            glViewport(0, 0, event.window.data1, event.window.data2);
+            setViewport({event.window.data1, event.window.data2});
             break;
         default:
             break;
@@ -127,10 +131,22 @@ int App::stepSimulation(double frameTime)
     return steps;
 }
 
+void App::setViewport(glm::ivec2 framebufferSize)
+{
+    renderer_.resize(framebufferSize); // GL viewport + anti-aliasing buffer
+    camera_.viewportSize = framebufferSize;
+}
+
 void App::render()
 {
-    glClearColor(0.12f, 0.14f, 0.17f, 1.0f); // dark asphalt grey
-    glClear(GL_COLOR_BUFFER_BIT);
+    // Step 3 draws lerp(previous, current, alpha_) here instead of current().
+    const VehicleState& car = sim_.current();
+
+    camera_.center = carBodyCenter(car, sim_.params()); // follow the car, north-up
+    renderer_.beginFrame(camera_);
+    renderer_.drawGrid();
+    drawCar(renderer_, car, sim_.params());
+    renderer_.endFrame();
 }
 
 void App::paceFrame(double frameStart)
