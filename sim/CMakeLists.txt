@@ -91,6 +91,10 @@ add_executable(car_sim
     src/main.cpp
     src/app/app.cpp
     src/platform/window.cpp
+    src/render/camera2d.cpp
+    src/render/car_view.cpp
+    src/render/renderer.cpp
+    src/render/shader.cpp
 )
 
 target_compile_features(car_sim PRIVATE cxx_std_20)
