@@ -129,12 +129,10 @@ glm::ivec2 Window::framebufferSize() const
     return size;
 }
 
-void Window::setVsync(bool on)
+bool Window::setVsync(bool on)
 {
-    // vsync: cap the loop at the display's refresh rate
-    if (!SDL_GL_SetSwapInterval(on ? 1 : 0)) {
-        std::cerr << "SDL_GL_SetSwapInterval failed: " << SDL_GetError() << '\n';
-    }
+    // vsync: swap() waits for the display's refresh, capping the frame rate
+    return SDL_GL_SetSwapInterval(on ? 1 : 0);
 }
 
 void Window::swap()

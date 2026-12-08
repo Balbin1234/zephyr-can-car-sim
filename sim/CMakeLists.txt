@@ -89,6 +89,7 @@ target_link_libraries(sim_core
 # Platform (SDL window, input), rendering (GL) and the main loop.
 add_executable(car_sim
     src/main.cpp
+    src/app/app.cpp
     src/platform/window.cpp
 )
 

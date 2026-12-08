@@ -72,11 +72,12 @@ ECU build instructions will follow with milestone M4.
 
 - [x] **M0 – Foundations**: repo layout, formatting, conventions
 - [x] **M1 – Window**: SDL3 + OpenGL 4.5 core context in WSLg
-- [ ] **M2 – Car on screen**: top-down rendering, kinematic bicycle model, keyboard input
-  - [ ] Draw the car as a rectangle (shader, vertex buffer)
-  - [ ] Keyboard input: throttle, brake, steering
-  - [ ] Kinematic bicycle model on a fixed time step
-  - [ ] Camera follows the car; simple ground grid
+- [ ] **M2 – Car on screen**: a top-down car driven with the keyboard around a closed track
+  - [x] Structure: `sim_core` physics library, RAII `Window`, fixed-timestep loop at 100 Hz
+  - [ ] Draw the car (shader, vertex buffer, 2D camera)
+  - [ ] Kinematic bicycle model + keyboard input; interpolated rendering, camera follows the car
+  - [ ] Closed track with a centre line
+  - [ ] HUD with speed and steering angle
 - [ ] **M3 – Virtual bus**: `vcan0` setup script, SocketCAN in the sim, shared message definitions in `common/`
 - [ ] **M4 – First ECU**: Zephyr app on `native_sim` that reads sensor frames and sends actuator commands
 - [ ] **M5 – More ECUs**: e.g. brake/ABS, body/lights; heartbeats and timeout handling

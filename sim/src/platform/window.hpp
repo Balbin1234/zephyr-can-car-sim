@@ -31,7 +31,8 @@ public:   // class members are private unless you say otherwise
     // `const` after the parameter list = this function does not modify the Window.
     SDL_Window* handle() const;
     glm::ivec2 framebufferSize() const;   // in pixels; can differ from the window size
-    void setVsync(bool on);
+    // Returns false if the driver refuses (e.g. llvmpipe under WSLg has no vsync).
+    [[nodiscard]] bool setVsync(bool on);
     void swap();
 
 private:
