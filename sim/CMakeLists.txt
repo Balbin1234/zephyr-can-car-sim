@@ -43,21 +43,60 @@ FetchContent_Declare(glad
     SOURCE_SUBDIR  cmake
 )
 
-FetchContent_MakeAvailable(SDL3 glad)
+# --- GLM: vector/matrix maths, shared by physics and rendering ---------------
+# Header-only: GLM 1.0 would otherwise compile itself into a library by default.
+# GLM's CMakeLists predates policy CMP0077, so its option() would ignore a plain
+# set() from us; turning the policy on makes our value win.
+set(CMAKE_POLICY_DEFAULT_CMP0077 NEW)
+set(GLM_BUILD_LIBRARY OFF)
+
+FetchContent_Declare(glm
+    GIT_REPOSITORY https://github.com/g-truc/glm.git
+    GIT_TAG        1.0.1
+    GIT_SHALLOW    TRUE
+    SYSTEM
+)
+
+FetchContent_MakeAvailable(SDL3 glad glm)
 
 # REPRODUCIBLE: use the OpenGL spec bundled with this glad release instead of
 # downloading the newest one from Khronos, so every build generates the same code.
 glad_add_library(glad_gl_core_45 REPRODUCIBLE API gl:core=4.5)
 
+# --- Shared settings for our own targets -----------------------------------
+# Warnings for our own code only; third-party targets never link this.
+add_library(project_warnings INTERFACE)
+target_compile_options(project_warnings INTERFACE -Wall -Wextra -Wpedantic)
+
+# --- sim_core: vehicle physics and simulation state -------------------------
+# Pure C++ + GLM. It deliberately does NOT link SDL or glad, so any SDL/GL
+# include in src/core/ fails to compile. That keeps the physics free of
+# windowing and rendering, testable on its own, and drivable from CAN later.
+add_library(sim_core STATIC
+    src/core/vehicle.cpp
+    src/core/simulation.cpp
+)
+
+target_include_directories(sim_core PUBLIC src)   # #include "core/vehicle.hpp"
+target_compile_features(sim_core PUBLIC cxx_std_20)
+set_target_properties(sim_core PROPERTIES CXX_EXTENSIONS OFF)   # -std=c++20, not gnu++20
+target_link_libraries(sim_core
+    PUBLIC  glm::glm
+    PRIVATE project_warnings
+)
+
 # --- The simulator executable ----------------------------------------------
+# Platform (SDL window, input), rendering (GL) and the main loop.
 add_executable(car_sim
     src/main.cpp
+    src/platform/window.cpp
 )
 
 target_compile_features(car_sim PRIVATE cxx_std_20)
-set_target_properties(car_sim PROPERTIES CXX_EXTENSIONS OFF)   # -std=c++20, not gnu++20
-
-# Warnings for our own code only; SDL and glad are separate targets.
-target_compile_options(car_sim PRIVATE -Wall -Wextra -Wpedantic)
-
-target_link_libraries(car_sim PRIVATE SDL3::SDL3 glad_gl_core_45)
+set_target_properties(car_sim PROPERTIES CXX_EXTENSIONS OFF)
+target_link_libraries(car_sim PRIVATE
+    sim_core
+    SDL3::SDL3
+    glad_gl_core_45
+    project_warnings
+)

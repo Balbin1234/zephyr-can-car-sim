@@ -1,0 +1,34 @@
+{
+    // F5       build (Debug) and start car_sim under gdb
+    // Ctrl+F5  build and run without the debugger
+    // Needs the C/C++ extension (ms-vscode.cpptools) installed in WSL.
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "sim: debug car_sim",
+            "type": "cppdbg",
+            "request": "launch",
+            "program": "${workspaceFolder}/build/sim/car_sim",
+            "args": [],
+            "cwd": "${workspaceFolder}",
+            "environment": [],
+            "stopAtEntry": false,
+            "externalConsole": false,
+            "MIMode": "gdb",
+            "miDebuggerPath": "/usr/bin/gdb",
+            "preLaunchTask": "sim: build (debug)",
+            "setupCommands": [
+                {
+                    "description": "Show std::vector, std::string etc. readably",
+                    "text": "-enable-pretty-printing",
+                    "ignoreFailures": true
+                },
+                {
+                    "description": "Disassemble with Intel syntax",
+                    "text": "-gdb-set disassembly-flavor intel",
+                    "ignoreFailures": true
+                }
+            ]
+        }
+    ]
+}
