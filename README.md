@@ -76,7 +76,7 @@ ECU build instructions will follow with milestone M4.
   - [x] Structure: `sim_core` physics library, RAII `Window`, fixed-timestep loop at 100 Hz
   - [x] Draw the car on a ground grid (shader, vertex buffer, 2D camera that follows the car)
   - [x] Kinematic bicycle model + keyboard input; interpolated rendering
-  - [ ] Closed track with a centre line
+  - [x] Closed track with a centre line
   - [ ] HUD with speed and steering angle
 - [ ] **M3 – Virtual bus**: `vcan0` setup script, SocketCAN in the sim, shared message definitions in `common/`
 - [ ] **M4 – First ECU**: Zephyr app on `native_sim` that reads sensor frames and sends actuator commands

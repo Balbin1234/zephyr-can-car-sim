@@ -36,9 +36,13 @@ Template:
 - Step 3: keyboard (arrows/WASD) → `VehicleCommand`, rendering
   interpolated between physics steps, and 13 checks run by
   `scripts/test.sh`. I wrote the kinematic bicycle model, `stepVehicle()`,
-  myself; all checks pass and the car drives as expected.
+  myself; all checks pass and the car drives as expected (#7).
 - Moved the lab instructions out of the repo; the code comments explain
   the model directly.
+- Step 4: a closed ~443 m two-lane circuit (spline through 13 points)
+  with edge lines, a dashed centre line and a start line. The track lives
+  in `sim_core`, and the sim reports where the car is on it every step:
+  distance along the lap and sideways offset from the centre line.
 
 **Learned**
 - Bicycle model: `heading' = v·tan(δ)/L`, so the turning radius is
@@ -55,14 +59,18 @@ Template:
   both arguments must have the same type.
 - Floating-point addition isn't associative: just regrouping the drag
   term changed the last digits of the result. Still deterministic.
+- Where the car is on a track = the closest point on the centre line.
+  The sign of a 2D cross product (road direction × car offset) says left
+  or right. That offset is exactly what a lane-keeping ECU needs.
+- Centripetal Catmull-Rom splines pass through every control point and
+  don't loop or kink when the points are unevenly spaced.
 
 **Problems / open questions**
 - Anti-aliasing on `llvmpipe`: the window-level MSAA request is ignored,
   and an offscreen MSAA buffer works but costs a lot of CPU, so it's off.
 
 **Next week**
-- Step 4: closed track with a centre line.
-- Step 5: HUD with speed and steering angle.
+- Step 5: HUD with speed, steering angle and track offset; that finishes M2.
 
 ## Week 49 — 2026-12-01
 
