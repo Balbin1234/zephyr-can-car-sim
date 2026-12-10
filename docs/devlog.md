@@ -23,7 +23,48 @@ Template:
 
 ---
 
-## Week 49 — 2026-12-01 (in progress)
+## Week 50 — 2026-12-08 (in progress)
+
+**Done**
+- Changed how I work with Claude: it writes the plumbing (build, GL,
+  loop, tests) after I pick the design; I write the vehicle physics, the
+  CAN protocol and the firmware, and review everything before it merges.
+- Step 1C: `Simulation` and a fixed-timestep loop at 100 Hz, with the
+  frame time clamped to 0.25 s and a 60 fps cap since there's no vsync (#5).
+- Step 2: renderer with one flat-colour shader, a metre grid and a camera
+  that follows the car; the front wheels show the steering angle (#6).
+- Step 3: keyboard (arrows/WASD) → `VehicleCommand`, rendering
+  interpolated between physics steps, and 13 checks run by
+  `scripts/test.sh`. I wrote the kinematic bicycle model, `stepVehicle()`,
+  myself; all checks pass and the car drives as expected.
+- Moved the lab instructions out of the repo; the code comments explain
+  the model directly.
+
+**Learned**
+- Bicycle model: `heading' = v·tan(δ)/L`, so the turning radius is
+  `R = L/tan(δ)`: 4.24 m at full lock. Steering sets how fast the heading
+  *changes*, which is why a parked car doesn't rotate when you steer.
+- The equations give rates; one step is `new = old + rate·dt`. Updating
+  speed first and using the new speed for the position (semi-implicit
+  Euler) is free and more stable.
+- Top speed falls out of the model: drag grows with v², so it ends where
+  drag equals drive, `√((aMax − roll)/c) ≈ 48.9 m/s`.
+- A `const T&` parameter can't be assigned ("expression must be a
+  modifiable lvalue"); copy it into `next` and return that.
+- `std::max(0.0, x)` for a one-sided limit, `std::clamp` for both sides;
+  both arguments must have the same type.
+- Floating-point addition isn't associative: just regrouping the drag
+  term changed the last digits of the result. Still deterministic.
+
+**Problems / open questions**
+- Anti-aliasing on `llvmpipe`: the window-level MSAA request is ignored,
+  and an offscreen MSAA buffer works but costs a lot of CPU, so it's off.
+
+**Next week**
+- Step 4: closed track with a centre line.
+- Step 5: HUD with speed and steering angle.
+
+## Week 49 — 2026-12-01
 
 **Done**
 - Planned M2 in five steps: structure and loop, draw the car, kinematic
