@@ -1,8 +1,7 @@
 #pragma once
 
 // Vehicle data types shared by the simulation, the renderer and (later) the
-// CAN interface. The kinematic bicycle model that advances VehicleState is
-// added in step 3.
+// CAN interface, plus the kinematic bicycle model that advances VehicleState.
 //
 // Conventions (ISO 8855): x forward, y left, z up; angles in radians,
 // counter-clockwise positive; SI units everywhere. Unit conversions for
@@ -39,3 +38,15 @@ struct VehicleCommand {
     double brake      = 0.0; // [0..1]
     double steerAngle = 0.0; // [rad] requested front-wheel angle, +left
 };
+
+// Kinematic bicycle model: the state `dt` seconds later, with `command`
+// applied for the whole step. A pure function (no hidden state, no clock),
+// so the same inputs always give the same result.
+//
+//   x' = v cos(heading)    y' = v sin(heading)    heading' = v tan(steer) / wheelbase
+//
+// The steering moves toward the request at most maxSteerRate and stays within
+// +-maxSteerAngle; speed changes by throttle, brake, rolling resistance and
+// drag, and never goes below 0. Heading is not wrapped.
+VehicleState stepVehicle(const VehicleState& state, const VehicleCommand& command,
+                         const VehicleParams& params, double dt);
