@@ -31,7 +31,9 @@ double nowSeconds()
 
 } // namespace
 
-App::App() : window_("Car Sim", kWindowWidth, kWindowHeight), sim_(VehicleParams{})
+App::App()
+    : window_("Car Sim", kWindowWidth, kWindowHeight), sim_(VehicleParams{}, makeDefaultTrack()),
+      trackView_(sim_.track())
 {
     if (!window_.setVsync(true)) {
         capFrameRate_ = true;
@@ -150,6 +152,7 @@ void App::render()
     camera_.center = carBodyCenter(car, sim_.params()); // follow the car, north-up
     renderer_.beginFrame(camera_);
     renderer_.drawGrid();
+    trackView_.draw(renderer_);
     drawCar(renderer_, car, sim_.params());
     renderer_.endFrame();
 }
@@ -178,11 +181,14 @@ void App::recordFrame(double frameStart, int steps, bool clamped)
         return;
     }
 
+    // Until the HUD (step 5), the track position is printed here too.
+    const TrackPosition& onTrack = sim_.trackPosition();
     std::cout << std::format("{:7.1f} fps | {:5.1f} ticks/s | max {:2} ticks/frame | "
-                             "{} clamped | sim {:8.2f} s, wall {:8.2f} s\n",
+                             "{} clamped | sim {:8.2f} s, wall {:8.2f} s | "
+                             "track {:5.1f} m, offset {:+5.2f} m\n",
                              stats_.frames / elapsed, static_cast<double>(stats_.steps) / elapsed,
                              stats_.maxStepsPerFrame, stats_.clampedFrames, sim_.time(),
-                             frameStart - startTime_)
+                             frameStart - startTime_, onTrack.distance, onTrack.lateralOffset)
               << std::flush;
     stats_ = Stats{.windowStart = frameStart};
 }

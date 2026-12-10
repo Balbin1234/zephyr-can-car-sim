@@ -7,14 +7,23 @@
 #include <glm/vec2.hpp>
 #include <glm/vec4.hpp>
 
+#include <span>
 #include <vector>
+
+// Triangles uploaded to GPU memory once and drawn every frame (the track).
+// Create with Renderer::createMesh.
+struct Mesh {
+    GlBuffer buffer;
+    GlVertexArray vertexArray; // declared after the buffer, so destroyed before it
+    GLsizei vertexCount = 0;
+};
 
 // Draws flat-coloured shapes in world coordinates (metres).
 //
 // One shader program does everything: it transforms 2D vertices by a matrix
 // and fills them with a single colour. Rectangles reuse one unit-square mesh
 // scaled and rotated into place; grid lines go through a small buffer that is
-// refilled every frame.
+// refilled every frame; static shapes such as the track are Meshes.
 //
 // Optional anti-aliasing (kMsaaSamples in renderer.cpp, off by default):
 // each frame is drawn into an offscreen multisampled framebuffer and resolved
@@ -41,6 +50,11 @@ public:
 
     // A filled rectangle. `angle` [rad] rotates it counter-clockwise about its centre.
     void drawRect(glm::vec2 center, glm::vec2 size, float angle, const glm::vec4& color);
+
+    // Uploads `triangles` (3 vertices each, world coordinates) to GPU memory.
+    // Needs a current GL context, like everything here.
+    static Mesh createMesh(std::span<const glm::vec2> triangles);
+    void drawMesh(const Mesh& mesh, const glm::vec4& color);
 
 private:
     void drawLines(const std::vector<glm::vec2>& vertices, const glm::vec4& color);

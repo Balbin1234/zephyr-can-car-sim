@@ -4,6 +4,7 @@
 #include "platform/window.hpp"
 #include "render/camera2d.hpp"
 #include "render/renderer.hpp"
+#include "render/track_view.hpp"
 
 #include <cstdint>
 
@@ -46,6 +47,7 @@ private:
     Renderer renderer_; // GL objects: created after, and destroyed before, the context
     Camera2D camera_{};
     Simulation sim_;
+    TrackView trackView_; // built from sim_'s track, so declared after it
     VehicleCommand command_{}; // from the keyboard, sampled once per frame
     double accumulator_ = 0.0; // [s] wall time not yet simulated, always < kDt after a frame
     double alpha_       = 0.0; // [0..1) accumulator_ / kDt: where to draw between two steps
