@@ -57,11 +57,36 @@ FetchContent_Declare(glm
     SYSTEM
 )
 
-FetchContent_MakeAvailable(SDL3 glad glm)
+# --- Dear ImGui: the HUD (later also debug panels) ---------------------------
+# ImGui ships no CMake build, so FetchContent only downloads it and the
+# imgui target below compiles the few files we need.
+FetchContent_Declare(imgui
+    GIT_REPOSITORY https://github.com/ocornut/imgui.git
+    GIT_TAG        v1.93.1
+    GIT_SHALLOW    TRUE
+)
+
+FetchContent_MakeAvailable(SDL3 glad glm imgui)
 
 # REPRODUCIBLE: use the OpenGL spec bundled with this glad release instead of
 # downloading the newest one from Khronos, so every build generates the same code.
 glad_add_library(glad_gl_core_45 REPRODUCIBLE API gl:core=4.5)
+
+# The ImGui core plus two backends: SDL3 (window events, display size) and
+# OpenGL 3 (drawing; it loads the GL functions it needs by itself).
+add_library(imgui STATIC
+    ${imgui_SOURCE_DIR}/imgui.cpp
+    ${imgui_SOURCE_DIR}/imgui_draw.cpp
+    ${imgui_SOURCE_DIR}/imgui_tables.cpp
+    ${imgui_SOURCE_DIR}/imgui_widgets.cpp
+    ${imgui_SOURCE_DIR}/backends/imgui_impl_sdl3.cpp
+    ${imgui_SOURCE_DIR}/backends/imgui_impl_opengl3.cpp
+)
+target_include_directories(imgui SYSTEM PUBLIC    # SYSTEM: no warnings from ImGui's headers
+    ${imgui_SOURCE_DIR}
+    ${imgui_SOURCE_DIR}/backends
+)
+target_link_libraries(imgui PUBLIC SDL3::SDL3)
 
 # --- Shared settings for our own targets -----------------------------------
 # Warnings for our own code only; third-party targets never link this.
@@ -98,6 +123,13 @@ add_executable(car_sim
     src/render/renderer.cpp
     src/render/shader.cpp
     src/render/track_view.cpp
+    src/ui/hud.cpp
+)
+
+# The HUD font, read from ImGui's checkout at startup (falls back to ImGui's
+# built-in font if the file is missing).
+target_compile_definitions(car_sim PRIVATE
+    HUD_FONT_PATH="${imgui_SOURCE_DIR}/misc/fonts/Roboto-Medium.ttf"
 )
 
 target_compile_features(car_sim PRIVATE cxx_std_20)
@@ -106,6 +138,7 @@ target_link_libraries(car_sim PRIVATE
     sim_core
     SDL3::SDL3
     glad_gl_core_45
+    imgui
     project_warnings
 )
 

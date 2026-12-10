@@ -5,6 +5,7 @@
 #include "render/camera2d.hpp"
 #include "render/renderer.hpp"
 #include "render/track_view.hpp"
+#include "ui/hud.hpp"
 
 #include <cstdint>
 
@@ -15,8 +16,8 @@
 // Physics always advances in steps of exactly kDt (10 ms), whatever the frame
 // rate; leftover time carries over in the accumulator.
 //
-// Later steps add members here: the HUD (step 5) and, in M3, the CAN
-// interface, which will produce command_ instead of the keyboard.
+// In M3 a CAN interface joins the members and produces command_ instead of
+// the keyboard.
 class App {
 public:
     App(); // throws std::runtime_error if the window can't be created
@@ -45,6 +46,7 @@ private:
 
     Window window_;     // first: everything after it may need the GL context
     Renderer renderer_; // GL objects: created after, and destroyed before, the context
+    Hud hud_;           // also needs the context
     Camera2D camera_{};
     Simulation sim_;
     TrackView trackView_; // built from sim_'s track, so declared after it

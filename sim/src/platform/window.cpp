@@ -122,6 +122,11 @@ SDL_Window* Window::handle() const
     return window_.get();   // .get() gives the raw pointer for C APIs
 }
 
+SDL_GLContext Window::glContext() const
+{
+    return context_.get();
+}
+
 glm::ivec2 Window::framebufferSize() const
 {
     glm::ivec2 size{0, 0};
