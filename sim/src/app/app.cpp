@@ -32,8 +32,8 @@ double nowSeconds()
 } // namespace
 
 App::App()
-    : window_("Car Sim", kWindowWidth, kWindowHeight), sim_(VehicleParams{}, makeDefaultTrack()),
-      trackView_(sim_.track())
+    : window_("Car Sim", kWindowWidth, kWindowHeight), hud_(window_.handle(), window_.glContext()),
+      sim_(VehicleParams{}, makeDefaultTrack()), trackView_(sim_.track())
 {
     if (!window_.setVsync(true)) {
         capFrameRate_ = true;
@@ -84,6 +84,7 @@ void App::handleEvents()
 {
     SDL_Event event;
     while (SDL_PollEvent(&event)) {
+        hud_.processEvent(event);
         switch (event.type) {
         case SDL_EVENT_QUIT:
             running_ = false;
@@ -155,6 +156,16 @@ void App::render()
     trackView_.draw(renderer_);
     drawCar(renderer_, car, sim_.params());
     renderer_.endFrame();
+
+    // The HUD goes on top, straight into the window.
+    hud_.draw({
+        .car           = car,
+        .command       = sim_.lastCommand(),
+        .onTrack       = sim_.trackPosition(),
+        .trackLength   = sim_.track().length(),
+        .trackWidth    = sim_.track().width(),
+        .maxSteerAngle = sim_.params().maxSteerAngle,
+    });
 }
 
 void App::paceFrame(double frameStart)
@@ -181,14 +192,11 @@ void App::recordFrame(double frameStart, int steps, bool clamped)
         return;
     }
 
-    // Until the HUD (step 5), the track position is printed here too.
-    const TrackPosition& onTrack = sim_.trackPosition();
     std::cout << std::format("{:7.1f} fps | {:5.1f} ticks/s | max {:2} ticks/frame | "
-                             "{} clamped | sim {:8.2f} s, wall {:8.2f} s | "
-                             "track {:5.1f} m, offset {:+5.2f} m\n",
+                             "{} clamped | sim {:8.2f} s, wall {:8.2f} s\n",
                              stats_.frames / elapsed, static_cast<double>(stats_.steps) / elapsed,
                              stats_.maxStepsPerFrame, stats_.clampedFrames, sim_.time(),
-                             frameStart - startTime_, onTrack.distance, onTrack.lateralOffset)
+                             frameStart - startTime_)
               << std::flush;
     stats_ = Stats{.windowStart = frameStart};
 }

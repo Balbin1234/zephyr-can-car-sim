@@ -42,7 +42,15 @@ Template:
 - Step 4: a closed ~443 m two-lane circuit (spline through 13 points)
   with edge lines, a dashed centre line and a start line. The track lives
   in `sim_core`, and the sim reports where the car is on it every step:
-  distance along the lap and sideways offset from the centre line.
+  distance along the lap and sideways offset from the centre line (#8).
+- Step 5: a HUD drawn with Dear ImGui, showing:
+  - speed
+  - actual vs requested steering (you can watch the rate limit work)
+  - throttle and brake
+  - lane offset and lap distance
+
+  It reads a plain `HudData` struct, so later it can show CAN data just as
+  easily. **M2 is done.**
 
 **Learned**
 - Bicycle model: `heading' = v·tan(δ)/L`, so the turning radius is
@@ -64,13 +72,21 @@ Template:
   or right. That offset is exactly what a lane-keeping ECU needs.
 - Centripetal Catmull-Rom splines pass through every control point and
   don't loop or kink when the points are unevenly spaced.
+- Immediate-mode UI (ImGui): every frame you just describe what to show;
+  there are no widget objects to keep in sync with the data.
+- ImGui's "OpenGL 3" backend means "3.0 or newer". It runs on our 4.5
+  context, with its own function loader, and restores the GL state it
+  changes.
 
 **Problems / open questions**
 - Anti-aliasing on `llvmpipe`: the window-level MSAA request is ignored,
   and an offscreen MSAA buffer works but costs a lot of CPU, so it's off.
+- With the HUD, CPU use is ~23% of a core at 60 fps (was ~8–18%), since
+  `llvmpipe` draws on the CPU. Fine for now.
 
 **Next week**
-- Step 5: HUD with speed, steering angle and track offset; that finishes M2.
+- Start M3, the virtual bus: a `vcan0` setup script, the CAN message
+  definitions in `common/can` (mine to write), and SocketCAN in the sim.
 
 ## Week 49 — 2026-12-01
 
