@@ -5,33 +5,20 @@
 //
 // Run:  scripts/test.sh      (or: ctest --test-dir build/sim --output-on-failure)
 
+#include "check.hpp"
 #include "core/vehicle.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <format>
-#include <iostream>
 #include <numbers>
-#include <string>
 
 namespace {
 
+using test::check;
+using test::near;
+
 constexpr double kDt = 0.01; // same physics step as the app
-
-int failures = 0;
-
-void check(bool ok, const std::string& name, const std::string& detail)
-{
-    std::cout << (ok ? "[PASS] " : "[FAIL] ") << name << ": " << detail << '\n';
-    if (!ok) {
-        ++failures;
-    }
-}
-
-bool near(double actual, double expected, double tolerance)
-{
-    return std::abs(actual - expected) <= tolerance;
-}
 
 // Runs the model for `seconds` with a fixed command. `onStep` sees every
 // intermediate state, for checks like "speed never goes negative".
@@ -172,8 +159,5 @@ int main()
     steeringIsRateLimited();
     fullLockDrivesACircle();
     isDeterministic();
-
-    std::cout << (failures == 0 ? "\nAll checks passed\n"
-                                : std::format("\n{} check(s) failed\n", failures));
-    return failures == 0 ? 0 : 1;
+    return test::report();
 }

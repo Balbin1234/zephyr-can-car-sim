@@ -46,9 +46,9 @@ void main()
 }
 )glsl";
 
-constexpr glm::vec4 kBackground{0.12f, 0.14f, 0.17f, 1.0f}; // dark asphalt grey
-constexpr glm::vec4 kGridMinor{0.15f, 0.17f, 0.21f, 1.0f};  // every 1 m
-constexpr glm::vec4 kGridMajor{0.22f, 0.25f, 0.30f, 1.0f};  // every 10 m
+constexpr glm::vec4 kBackground{0.25f, 0.42f, 0.21f, 1.0f}; // grass
+constexpr glm::vec4 kGridMinor{0.23f, 0.39f, 0.19f, 1.0f};  // every 1 m
+constexpr glm::vec4 kGridMajor{0.20f, 0.35f, 0.17f, 1.0f};  // every 10 m
 
 // Below this zoom the 1 m lines would be a solid smear, so they are skipped.
 constexpr double kMinPixelsPerMinorLine = 4.0;
@@ -211,6 +211,32 @@ void Renderer::drawRect(glm::vec2 center, glm::vec2 size, float angle, const glm
 
     glBindVertexArray(quadVao_.get());
     glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+}
+
+Mesh Renderer::createMesh(std::span<const glm::vec2> triangles)
+{
+    Mesh mesh{.buffer = makeBuffer(), .vertexArray = {}, .vertexCount = 0};
+    if (!triangles.empty()) {
+        // Immutable storage, like the unit quad: uploaded once, never changed.
+        glNamedBufferStorage(mesh.buffer.get(), static_cast<GLsizeiptr>(triangles.size_bytes()),
+                             triangles.data(), 0);
+    }
+    mesh.vertexArray = makeVec2VertexArray(mesh.buffer);
+    mesh.vertexCount = static_cast<GLsizei>(triangles.size());
+    return mesh;
+}
+
+void Renderer::drawMesh(const Mesh& mesh, const glm::vec4& color)
+{
+    if (mesh.vertexCount == 0) {
+        return;
+    }
+    glProgramUniformMatrix4fv(program_.get(), kMvpLocation, 1, GL_FALSE,
+                              glm::value_ptr(viewProjection_));
+    glProgramUniform4fv(program_.get(), kColorLocation, 1, glm::value_ptr(color));
+
+    glBindVertexArray(mesh.vertexArray.get());
+    glDrawArrays(GL_TRIANGLES, 0, mesh.vertexCount);
 }
 
 void Renderer::drawLines(const std::vector<glm::vec2>& vertices, const glm::vec4& color)

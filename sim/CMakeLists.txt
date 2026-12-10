@@ -75,6 +75,7 @@ target_compile_options(project_warnings INTERFACE -Wall -Wextra -Wpedantic)
 add_library(sim_core STATIC
     src/core/vehicle.cpp
     src/core/simulation.cpp
+    src/core/track.cpp
 )
 
 target_include_directories(sim_core PUBLIC src)   # #include "core/vehicle.hpp"
@@ -96,6 +97,7 @@ add_executable(car_sim
     src/render/car_view.cpp
     src/render/renderer.cpp
     src/render/shader.cpp
+    src/render/track_view.cpp
 )
 
 target_compile_features(car_sim PRIVATE cxx_std_20)
@@ -116,3 +118,8 @@ add_executable(vehicle_test tests/vehicle_test.cpp)
 set_target_properties(vehicle_test PROPERTIES CXX_EXTENSIONS OFF)
 target_link_libraries(vehicle_test PRIVATE sim_core project_warnings)
 add_test(NAME vehicle COMMAND vehicle_test)
+
+add_executable(track_test tests/track_test.cpp)
+set_target_properties(track_test PROPERTIES CXX_EXTENSIONS OFF)
+target_link_libraries(track_test PRIVATE sim_core project_warnings)
+add_test(NAME track COMMAND track_test)
