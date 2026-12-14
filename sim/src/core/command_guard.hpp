@@ -17,7 +17,8 @@
 // Part of sim_core: pure logic, no clock (the caller passes ages), no CAN.
 
 constexpr double kCommandTimeout = 0.1; // [s] 5 missed frames at 50 Hz
-constexpr double kSafeStopBrake  = 0.3; // [0..1] 2.4 m/s^2 with the default car: firm, not a panic stop
+constexpr double kSafeStopBrake =
+    0.3; // [0..1] 2.4 m/s^2 with the default car: firm, not a panic stop
 
 enum class FrameState {
     NeverSeen, // nothing has arrived since the sim started

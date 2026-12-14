@@ -3,7 +3,9 @@
 #include "can/can_link.hpp"
 #include "core/command_guard.hpp"
 
+#include <chrono>
 #include <string>
+#include <utility>
 
 // What the car's sensors read right now, in SI units (the sim's side of the
 // CHASSIS, LANE and LAP frames).
@@ -26,10 +28,16 @@ struct SensorReadings {
 // Both run on the caller's thread; the link only copies bytes.
 class VehicleBus {
 public:
+    // The link's timer period; every frame's period is a multiple of it.
+    static constexpr std::chrono::milliseconds kTick{10};
+
     explicit VehicleBus(const std::string& interface); // see CanLink for errors
 
     void publish(const SensorReadings& readings);
     BusCommands commands() const;
+
+    // Runs on the bus thread every kTick (see CanLink::setTickHandler).
+    void setTickHandler(CanLink::TickHandler handler) { link_.setTickHandler(std::move(handler)); }
 
     CanLink::Status status() const { return link_.status(); }
     const std::string& interface() const { return link_.interface(); }

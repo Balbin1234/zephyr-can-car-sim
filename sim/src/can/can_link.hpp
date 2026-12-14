@@ -6,6 +6,7 @@
 
 #include <chrono>
 #include <cstdint>
+#include <functional>
 #include <mutex>
 #include <optional>
 #include <string>
@@ -24,6 +25,11 @@
 // ready-made frames with setPeriodicPayload() and reads raw frames with latest();
 // encoding and decoding happen outside, in the caller's thread. Each call
 // holds a mutex only long enough to copy one frame.
+//
+// A tick handler (setTickHandler) runs on the link's thread at every timer
+// tick, just before the due frames go out. Work that must keep the bus's
+// pace goes there, like the sim's physics step: a payload set in the handler
+// is sent in the same tick.
 //
 // If the interface is missing (vcan0 not set up yet) or disappears, the link
 // keeps running and retries about once a second; status() says what's wrong.
@@ -71,6 +77,15 @@ public:
     };
     Status status() const;
 
+    // Called on the link's thread at every timer wake-up, before the due
+    // frames are sent, with the number of ticks since the last call: 1, or
+    // more after a late wake-up. Runs whether or not the bus is connected.
+    // It may call setPeriodicPayload() and latest(), but not
+    // setTickHandler(). Pass {} to remove it; setTickHandler() returns only
+    // once no call to the old handler is still running.
+    using TickHandler = std::function<void(std::uint64_t ticks)>;
+    void setTickHandler(TickHandler handler);
+
     const std::string& interface() const { return config_.interface; }
 
 private:
@@ -93,6 +108,9 @@ private:
     int timerFd_ = -1; // fires every tick
     int wakeFd_  = -1; // eventfd: wakes poll() when the destructor wants the thread to stop
     std::optional<CanSocket> socket_; // touched only by the thread
+
+    std::mutex tickMutex_; // held while the handler runs
+    TickHandler tickHandler_;
 
     mutable std::mutex mutex_; // guards everything below
     std::vector<PeriodicSlot> periodicSlots_;

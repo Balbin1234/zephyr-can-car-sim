@@ -44,10 +44,10 @@ void nothingReceivedMeansSafeStop()
 
 void timeoutBoundary()
 {
-    BusCommands onTime = freshCommands();
-    onTime.drive.age   = kCommandTimeout;
-    BusCommands late   = freshCommands();
-    late.drive.age     = kCommandTimeout + 0.001;
+    BusCommands onTime     = freshCommands();
+    onTime.drive.age       = kCommandTimeout;
+    BusCommands late       = freshCommands();
+    late.drive.age         = kCommandTimeout + 0.001;
     const GuardedCommand a = guardBusCommands(onTime, 0.0);
     const GuardedCommand b = guardBusCommands(late, 0.0);
     check(a.driveOk && !b.driveOk && b.command.brake == kSafeStopBrake && b.steerOk,
@@ -59,8 +59,8 @@ void timeoutBoundary()
 
 void invalidFrameIsNotUsed()
 {
-    BusCommands bus = freshCommands();
-    bus.steer.state = FrameState::Invalid; // fresh, but carried an invalid marker
+    BusCommands bus        = freshCommands();
+    bus.steer.state        = FrameState::Invalid; // fresh, but carried an invalid marker
     const GuardedCommand g = guardBusCommands(bus, -0.05);
     check(!g.steerOk && g.command.steerAngle == -0.05 && g.driveOk && g.command.throttle == 0.6,
           "an invalid STEER_CMD holds steering, DRIVE_CMD still applies",

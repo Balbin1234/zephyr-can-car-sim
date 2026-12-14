@@ -121,11 +121,13 @@ add_subdirectory(${CAR_CAN_DIR} ${CMAKE_CURRENT_BINARY_DIR}/common_can)
 # --- sim_can: the simulator's node on the CAN bus ---------------------------
 # Linux only (SocketCAN, timerfd, poll) and kept out of sim_core, which stays
 # portable and free of OS calls. CanSocket and CanLink move raw frames;
-# VehicleBus gives them meaning with common/can.
+# VehicleBus gives them meaning with common/can; CarNode runs the physics on
+# the bus's 10 ms tick.
 add_library(sim_can STATIC
     src/can/can_socket.cpp
     src/can/can_link.cpp
     src/can/vehicle_bus.cpp
+    src/can/car_node.cpp
 )
 target_include_directories(sim_can PUBLIC src)
 target_compile_features(sim_can PUBLIC cxx_std_20)
@@ -211,3 +213,10 @@ set_target_properties(vehicle_bus_test PROPERTIES CXX_EXTENSIONS OFF)
 target_link_libraries(vehicle_bus_test PRIVATE sim_can car_can project_warnings)
 add_test(NAME vehicle_bus COMMAND vehicle_bus_test)
 set_tests_properties(vehicle_bus PROPERTIES SKIP_RETURN_CODE 77)
+
+# The car's 10 ms loop on vcan0: freshness, command latency, catch-up.
+add_executable(car_node_test tests/car_node_test.cpp)
+set_target_properties(car_node_test PROPERTIES CXX_EXTENSIONS OFF)
+target_link_libraries(car_node_test PRIVATE sim_can car_can project_warnings)
+add_test(NAME car_node COMMAND car_node_test)
+set_tests_properties(car_node PROPERTIES SKIP_RETURN_CODE 77)

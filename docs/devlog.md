@@ -23,7 +23,47 @@ Template:
 
 ---
 
-## Week 50 — 2026-12-08 (in progress)
+## Week 51 — 2026-12-14 (in progress)
+
+**Done**
+- Merged M3 (#10) after going through `common/can`.
+- Physics now runs on the bus's 10 ms tick (`CarNode`). One loop on the
+  CAN thread reads the commands, runs the fail-safe, steps and hands over
+  the sensor readings, which go out in the same tick: the way a
+  hardware-in-the-loop rig runs its plant model. The main thread only
+  reads the keys and draws snapshots, interpolated between the last two
+  steps.
+- Late ticks are caught up, at most 25 steps (0.25 s) at once; the rest
+  are skipped and counted. F12 now stalls the physics loop for 1 s to
+  show it.
+- Measured on `vcan0`:
+  - 0 of 1154 CHASSIS frames repeat while the car moves (was ~40 %)
+  - a command shows up on the bus at most 10.2 ms after it was sent
+  - sim time = wall time, and the stats line reads 100 ticks/s, 160 frames/s
+- `common/can` and `command_guard.hpp` now follow `.clang-format`.
+  `format.sh` only checks tracked files, so they got past the check
+  before the M3 commit.
+
+**Learned**
+- Linux has more than one monotonic clock. `CLOCK_MONOTONIC` is slewed by
+  time sync; `CLOCK_MONOTONIC_RAW` isn't. Here WSL's timesyncd was pulling
+  the VM clock back, so MONOTONIC ran 3–9 % slower than RAW. SDL's timer
+  uses RAW, while `timerfd` and `steady_clock` use MONOTONIC, which is
+  where "157 frames/s" and "95 ticks/s" came from. Fix: one clock
+  (`steady_clock`) for everything.
+- A stepped `CLOCK_REALTIME` shows up as a 2 s "gap" in `candump`
+  timestamps, and it ended a `bash` timing loop early. The frames
+  themselves were fine.
+
+**Problems / open questions**
+- Physics now runs on the CAN thread, so a slow step would delay the
+  sends. Not measured yet; worth checking when the model grows.
+
+**Next week**
+- Start M4: the Zephyr workspace and a first ECU on `native_sim` that
+  reads CHASSIS/LANE and sends STEER_CMD/DRIVE_CMD.
+
+## Week 50 — 2026-12-08
 
 **Done**
 - Changed how I work with Claude: it writes the plumbing (build, GL,
@@ -120,8 +160,9 @@ Template:
   40 % of the CHASSIS frames repeat the previous value, and commands wait
   up to ~17 ms for the next frame. Step physics on a 10 ms wall-clock
   tick before M4 closes the control loop.
-- The HUD's tx rate reads ~157/s instead of 160/s: the one-second window
-  always runs a frame long. `candump` shows the true rate.
+- The HUD's tx rate reads ~157/s instead of 160/s. `candump` shows the
+  true rate. (First guess, a window running a frame long, was wrong: see
+  week 51.)
 - `vcan0` doesn't survive `wsl --shutdown`; rerun `scripts/vcan-up.sh`.
 
 **Next week**

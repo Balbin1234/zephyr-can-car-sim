@@ -96,6 +96,14 @@ CanLink::Status CanLink::status() const
     return status_;
 }
 
+void CanLink::setTickHandler(TickHandler handler)
+{
+    // Waits for a running call to finish, so the old handler's captures can
+    // be destroyed as soon as this returns.
+    const std::lock_guard lock(tickMutex_);
+    tickHandler_ = std::move(handler);
+}
+
 void CanLink::run(std::stop_token stop)
 {
     const auto retryTicks =
@@ -128,6 +136,13 @@ void CanLink::run(std::stop_token stop)
                 if (expirations > 1) {
                     const std::lock_guard lock(mutex_);
                     status_.lateTicks += expirations - 1;
+                }
+                {
+                    // Before sending: payloads the handler sets go out this tick.
+                    const std::lock_guard lock(tickMutex_);
+                    if (tickHandler_) {
+                        tickHandler_(expirations);
+                    }
                 }
                 if (socket_) {
                     sendDue(previous, tick);

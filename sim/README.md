@@ -31,13 +31,18 @@ cmake --build build/sim -j
 | Folder          | Library    | Contents                                                     |
 |-----------------|------------|--------------------------------------------------------------|
 | `src/core/`     | `sim_core` | Physics, track, the command fail-safe. No SDL, GL or OS calls |
-| `src/can/`      | `sim_can`  | `CanSocket` (one raw socket), `CanLink` (I/O thread, fixed send rates), `VehicleBus` (the message set on top) |
+| `src/can/`      | `sim_can`  | `CanSocket` (one raw socket), `CanLink` (I/O thread, fixed send rates), `VehicleBus` (the message set on top), `CarNode` (physics on the bus's 10 ms tick) |
 | `src/platform/` | `car_sim`  | SDL window and keyboard                                      |
 | `src/render/`   | `car_sim`  | OpenGL: shader, camera, car and track                        |
 | `src/ui/`       | `car_sim`  | The ImGui HUD                                                |
 | `src/app/`      | `car_sim`  | The main loop that ties it together                          |
 | `tests/`        |            | One executable per area, run by CTest                        |
 
-`can_link` and `vehicle_bus` need `vcan0` (`scripts/vcan-up.sh`) and report
-"Skipped" without it. Don't run them while the sim is running: they use
+Physics runs on the CAN thread, every 10 ms: read the commands, step, send
+the sensors (`src/can/car_node.hpp`). The main thread only reads the keyboard
+and draws. All timing uses `CLOCK_MONOTONIC` (`steady_clock`), never SDL's
+timer, which counts on a different clock.
+
+`can_link`, `vehicle_bus` and `car_node` need `vcan0` (`scripts/vcan-up.sh`)
+and report "Skipped" without it. Don't run them while the sim is running: they use
 the same bus.

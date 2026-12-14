@@ -30,23 +30,23 @@ extern "C" {
 /* --- Frame IDs ------------------------------------------------------------ */
 #define CAR_CAN_ID_STEER_CMD 0x100u /* ECU -> sim: requested steering        */
 #define CAR_CAN_ID_DRIVE_CMD 0x101u /* ECU -> sim: throttle and brake        */
-#define CAR_CAN_ID_CHASSIS   0x200u /* sim -> bus: wheel speed, steer angle  */
-#define CAR_CAN_ID_LANE      0x210u /* sim -> bus: lateral offset, heading   */
-#define CAR_CAN_ID_LAP       0x220u /* sim -> bus: distance along the lap    */
+#define CAR_CAN_ID_CHASSIS 0x200u /* sim -> bus: wheel speed, steer angle  */
+#define CAR_CAN_ID_LANE 0x210u /* sim -> bus: lateral offset, heading   */
+#define CAR_CAN_ID_LAP 0x220u /* sim -> bus: distance along the lap    */
 
 /* --- Payload lengths [bytes] ----------------------------------------------- */
 #define CAR_CAN_DLC_STEER_CMD 2u
 #define CAR_CAN_DLC_DRIVE_CMD 2u
-#define CAR_CAN_DLC_CHASSIS   4u
-#define CAR_CAN_DLC_LANE      4u
-#define CAR_CAN_DLC_LAP       2u
+#define CAR_CAN_DLC_CHASSIS 4u
+#define CAR_CAN_DLC_LANE 4u
+#define CAR_CAN_DLC_LAP 2u
 
 /* --- Send periods [ms] ------------------------------------------------------ */
 #define CAR_CAN_PERIOD_MS_STEER_CMD 20u  /*  50 Hz */
 #define CAR_CAN_PERIOD_MS_DRIVE_CMD 20u  /*  50 Hz */
-#define CAR_CAN_PERIOD_MS_CHASSIS   10u  /* 100 Hz */
-#define CAR_CAN_PERIOD_MS_LANE      20u  /*  50 Hz */
-#define CAR_CAN_PERIOD_MS_LAP       100u /*  10 Hz */
+#define CAR_CAN_PERIOD_MS_CHASSIS 10u  /* 100 Hz */
+#define CAR_CAN_PERIOD_MS_LANE 20u  /*  50 Hz */
+#define CAR_CAN_PERIOD_MS_LAP 100u /*  10 Hz */
 
 /* --- Messages: physical values, NAN = invalid ------------------------------- */
 
@@ -87,20 +87,20 @@ struct car_can_lap {
  *         ignored. Returns -1 (and leaves *msg untouched) if len < DLC,
  *         otherwise how many signals were invalid (those are set to NAN).
  */
-int car_can_steer_cmd_pack(uint8_t data[8], const struct car_can_steer_cmd *msg);
-int car_can_steer_cmd_unpack(struct car_can_steer_cmd *msg, const uint8_t *data, uint8_t len);
+int car_can_steer_cmd_pack(uint8_t data[8], const struct car_can_steer_cmd* msg);
+int car_can_steer_cmd_unpack(struct car_can_steer_cmd* msg, const uint8_t* data, uint8_t len);
 
-int car_can_drive_cmd_pack(uint8_t data[8], const struct car_can_drive_cmd *msg);
-int car_can_drive_cmd_unpack(struct car_can_drive_cmd *msg, const uint8_t *data, uint8_t len);
+int car_can_drive_cmd_pack(uint8_t data[8], const struct car_can_drive_cmd* msg);
+int car_can_drive_cmd_unpack(struct car_can_drive_cmd* msg, const uint8_t* data, uint8_t len);
 
-int car_can_chassis_pack(uint8_t data[8], const struct car_can_chassis *msg);
-int car_can_chassis_unpack(struct car_can_chassis *msg, const uint8_t *data, uint8_t len);
+int car_can_chassis_pack(uint8_t data[8], const struct car_can_chassis* msg);
+int car_can_chassis_unpack(struct car_can_chassis* msg, const uint8_t* data, uint8_t len);
 
-int car_can_lane_pack(uint8_t data[8], const struct car_can_lane *msg);
-int car_can_lane_unpack(struct car_can_lane *msg, const uint8_t *data, uint8_t len);
+int car_can_lane_pack(uint8_t data[8], const struct car_can_lane* msg);
+int car_can_lane_unpack(struct car_can_lane* msg, const uint8_t* data, uint8_t len);
 
-int car_can_lap_pack(uint8_t data[8], const struct car_can_lap *msg);
-int car_can_lap_unpack(struct car_can_lap *msg, const uint8_t *data, uint8_t len);
+int car_can_lap_pack(uint8_t data[8], const struct car_can_lap* msg);
+int car_can_lap_unpack(struct car_can_lap* msg, const uint8_t* data, uint8_t len);
 
 #ifdef __cplusplus
 }
