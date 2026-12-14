@@ -197,6 +197,13 @@ TrackPosition Track::locate(glm::dvec2 point) const
     };
 }
 
+double headingError(double carHeading, double roadHeading)
+{
+    // std::remainder rounds the quotient to the nearest integer, so the result
+    // lands in [-pi, pi] however many turns the unwrapped car heading has made.
+    return std::remainder(carHeading - roadHeading, 2.0 * std::numbers::pi);
+}
+
 Track makeDefaultTrack()
 {
     // [m], counter-clockwise. Tuned by eye and checked by tests/track_test.cpp:

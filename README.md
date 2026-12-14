@@ -66,6 +66,25 @@ scripts/build.sh            # configures on first run, then builds into build/si
 
 From PowerShell on Windows: `wsl -d ubuntu-24.04 --cd ~/dev/zephyr-can-car-sim scripts/run.sh`
 
+### The CAN bus
+
+```sh
+sudo apt install can-utils     # candump, cansend
+
+scripts/vcan-up.sh             # create vcan0 (asks for sudo; again after a WSL restart)
+scripts/run.sh -- --can        # start with the bus driving; C switches keyboard/CAN
+candump -td vcan0              # watch the sim's frames: 0x200 every 10 ms, ...
+```
+
+The sim runs without `vcan0` too: the HUD says so and it keeps retrying.
+With nothing sending commands, CAN mode shows **CAN TIMEOUT** and the car
+brakes, which is the intended fail-safe. To drive it by hand, play the ECU:
+
+```sh
+while true; do cansend vcan0 100#0000; cansend vcan0 101#6400; sleep 0.02; done   # straight, 50 % throttle
+```
+
+The frames and signals are listed in [common/can](common/can/README.md).
 ECU build instructions will follow with milestone M4.
 
 ## Roadmap
@@ -78,7 +97,13 @@ ECU build instructions will follow with milestone M4.
   - [x] Kinematic bicycle model + keyboard input; interpolated rendering
   - [x] Closed track with a centre line
   - [x] HUD with speed and steering angle
-- [ ] **M3 – Virtual bus**: `vcan0` setup script, SocketCAN in the sim, shared message definitions in `common/`
+- [x] **M3 – Virtual bus**: `vcan0` setup script, SocketCAN in the sim, shared message definitions in `common/`
+  - [x] `scripts/vcan-up.sh` creates `vcan0`
+  - [x] Message set in `common/can`: 5 frames, little-endian, invalid markers, pack/unpack in C11, `car.dbc`
+  - [x] SocketCAN in the sim: an I/O thread sends at 100/50/10 Hz from a 10 ms timer (worst jitter 0.14 ms on `vcan0`)
+  - [x] Keyboard/CAN switch (C), with a safe stop when commands are missing, stale or invalid
+  - [x] HUD: who drives, heading error, bus status, command age, CAN TIMEOUT
+  - [x] Tests: message-set contract (49 checks, incl. the DBC), link timing and the sim's bus node on `vcan0`
 - [ ] **M4 – First ECU**: Zephyr app on `native_sim` that reads sensor frames and sends actuator commands
 - [ ] **M5 – More ECUs**: e.g. brake/ABS, body/lights; heartbeats and timeout handling
 - [ ] **M6 – CI**: GitHub Actions builds sim + ECUs, format check, Twister tests

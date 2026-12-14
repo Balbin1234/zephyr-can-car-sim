@@ -51,6 +51,24 @@ Template:
 
   It reads a plain `HudData` struct, so later it can show CAN data just as
   easily. **M2 is done.**
+- M3, the virtual bus, on Saturday:
+  - Picked the design first: throttle/brake commands (the speed controller
+    belongs in the ECU, not the "physical car"); frames grouped by sender
+    and rate, commands on the lowest IDs; little-endian; an invalid marker
+    per signal instead of clamping; an I/O thread for the send rates; a
+    safe stop on missing commands; DBC plus a markdown table.
+  - `scripts/vcan-up.sh` creates `vcan0`.
+  - `common/can`: 5 frames, pack/unpack in C11, `car.dbc`. Claude wrote
+    it from my lab spec this time, since I was out of energy; I still have
+    to go through it line by line before the merge.
+  - In the sim: `CanSocket` (one raw socket), `CanLink` (a thread with a
+    10 ms timerfd and `poll()`), `VehicleBus` (the message set on top),
+    `C` switches keyboard/CAN, the HUD shows the bus, and `--can` starts
+    in CAN mode.
+  - Measured on `vcan0`: CHASSIS every 10.00 ms ± 0.05, worst jitter
+    0.14 ms, nothing dropped. With `cansend` as the ECU, the car speeds
+    up at 50 % throttle and brakes to a stop by itself when the commands
+    stop. **M3 is done.**
 
 **Learned**
 - Bicycle model: `heading' = v·tan(δ)/L`, so the turning radius is
@@ -77,16 +95,41 @@ Template:
 - ImGui's "OpenGL 3" backend means "3.0 or newer". It runs on our 4.5
   context, with its own function loader, and restores the GL state it
   changes.
+- Clamping an out-of-range sensor value hides the fault: the receiver gets
+  a plausible number. A reserved "invalid" raw value (as J1939 does) keeps
+  the fault visible all the way to the ECU.
+- A big-endian bug passes every round-trip test, because pack and unpack
+  undo each other. Only checks against known bytes catch it.
+- Converting a float that doesn't fit into an integer is undefined
+  behaviour in C, so the range check has to happen on the float, before
+  `lround()`. Every comparison with NaN is false, so `!(in range)` catches
+  NaN too.
+- A periodic `timerfd` keeps its own schedule: a late wake-up doesn't
+  push the later ticks back, so the send rate doesn't drift.
+- SocketCAN filters run in the kernel (`CAN_RAW_FILTER`); the sim never
+  even sees frames it didn't ask for.
+- A fixed send period is a contract (timeouts, bus load), not a promise of
+  fresh data.
 
 **Problems / open questions**
 - Anti-aliasing on `llvmpipe`: the window-level MSAA request is ignored,
   and an offscreen MSAA buffer works but costs a lot of CPU, so it's off.
 - With the HUD, CPU use is ~23% of a core at 60 fps (was ~8–18%), since
   `llvmpipe` draws on the CPU. Fine for now.
+- Physics steps at 100 Hz but in bursts once per rendered frame, so about
+  40 % of the CHASSIS frames repeat the previous value, and commands wait
+  up to ~17 ms for the next frame. Step physics on a 10 ms wall-clock
+  tick before M4 closes the control loop.
+- The HUD's tx rate reads ~157/s instead of 160/s: the one-second window
+  always runs a frame long. `candump` shows the true rate.
+- `vcan0` doesn't survive `wsl --shutdown`; rerun `scripts/vcan-up.sh`.
 
 **Next week**
-- Start M3, the virtual bus: a `vcan0` setup script, the CAN message
-  definitions in `common/can` (mine to write), and SocketCAN in the sim.
+- Go through `common/can` line by line, then merge M3.
+- Step physics on a 10 ms wall-clock tick, so every frame on the bus is
+  fresh and commands apply within one step.
+- Start M4: the Zephyr workspace and a first ECU on `native_sim` that
+  reads CHASSIS/LANE and sends STEER_CMD/DRIVE_CMD.
 
 ## Week 49 — 2026-12-01
 

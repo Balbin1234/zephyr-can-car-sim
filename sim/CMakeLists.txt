@@ -101,6 +101,7 @@ add_library(sim_core STATIC
     src/core/vehicle.cpp
     src/core/simulation.cpp
     src/core/track.cpp
+    src/core/command_guard.cpp
 )
 
 target_include_directories(sim_core PUBLIC src)   # #include "core/vehicle.hpp"
@@ -109,6 +110,32 @@ set_target_properties(sim_core PROPERTIES CXX_EXTENSIONS OFF)   # -std=c++20, no
 target_link_libraries(sim_core
     PUBLIC  glm::glm
     PRIVATE project_warnings
+)
+
+# --- car_can: the CAN message set, shared with the ECUs ----------------------
+# Lives outside sim/ because the Zephyr apps build it too; its own
+# CMakeLists.txt sets the C standard and warnings.
+set(CAR_CAN_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../common/can)
+add_subdirectory(${CAR_CAN_DIR} ${CMAKE_CURRENT_BINARY_DIR}/common_can)
+
+# --- sim_can: the simulator's node on the CAN bus ---------------------------
+# Linux only (SocketCAN, timerfd, poll) and kept out of sim_core, which stays
+# portable and free of OS calls. CanSocket and CanLink move raw frames;
+# VehicleBus gives them meaning with common/can.
+add_library(sim_can STATIC
+    src/can/can_socket.cpp
+    src/can/can_link.cpp
+    src/can/vehicle_bus.cpp
+)
+target_include_directories(sim_can PUBLIC src)
+target_compile_features(sim_can PUBLIC cxx_std_20)
+set_target_properties(sim_can PROPERTIES CXX_EXTENSIONS OFF)
+find_package(Threads REQUIRED)
+target_link_libraries(sim_can
+    PUBLIC  Threads::Threads
+            sim_core            # BusCommands, for the fail-safe
+    PRIVATE car_can
+            project_warnings
 )
 
 # --- The simulator executable ----------------------------------------------
@@ -136,6 +163,7 @@ target_compile_features(car_sim PRIVATE cxx_std_20)
 set_target_properties(car_sim PROPERTIES CXX_EXTENSIONS OFF)
 target_link_libraries(car_sim PRIVATE
     sim_core
+    sim_can
     SDL3::SDL3
     glad_gl_core_45
     imgui
@@ -156,3 +184,30 @@ add_executable(track_test tests/track_test.cpp)
 set_target_properties(track_test PROPERTIES CXX_EXTENSIONS OFF)
 target_link_libraries(track_test PRIVATE sim_core project_warnings)
 add_test(NAME track COMMAND track_test)
+
+add_executable(command_guard_test tests/command_guard_test.cpp)
+set_target_properties(command_guard_test PROPERTIES CXX_EXTENSIONS OFF)
+target_link_libraries(command_guard_test PRIVATE sim_core project_warnings)
+add_test(NAME command_guard COMMAND command_guard_test)
+
+# Needs vcan0; exits with 77 (reported as "Skipped") when it isn't there.
+add_executable(can_link_test tests/can_link_test.cpp)
+set_target_properties(can_link_test PROPERTIES CXX_EXTENSIONS OFF)
+target_link_libraries(can_link_test PRIVATE sim_can project_warnings)
+add_test(NAME can_link COMMAND can_link_test)
+set_tests_properties(can_link PROPERTIES SKIP_RETURN_CODE 77)
+
+# The contract checks for common/can, including its DBC file.
+add_executable(car_can_test tests/car_can_test.cpp)
+set_target_properties(car_can_test PROPERTIES CXX_EXTENSIONS OFF)
+target_compile_features(car_can_test PRIVATE cxx_std_20)
+target_compile_definitions(car_can_test PRIVATE CAR_CAN_DBC_PATH="${CAR_CAN_DIR}/car.dbc")
+target_link_libraries(car_can_test PRIVATE car_can project_warnings)
+add_test(NAME car_can COMMAND car_can_test)
+
+# The sim's CAN node end to end: sensors out, commands in. Needs vcan0 like can_link.
+add_executable(vehicle_bus_test tests/vehicle_bus_test.cpp)
+set_target_properties(vehicle_bus_test PROPERTIES CXX_EXTENSIONS OFF)
+target_link_libraries(vehicle_bus_test PRIVATE sim_can car_can project_warnings)
+add_test(NAME vehicle_bus COMMAND vehicle_bus_test)
+set_tests_properties(vehicle_bus PROPERTIES SKIP_RETURN_CODE 77)

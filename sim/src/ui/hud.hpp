@@ -1,23 +1,42 @@
 #pragma once
 
+#include "core/command_guard.hpp"
 #include "core/track.hpp"
 #include "core/vehicle.hpp"
 
 #include <SDL3/SDL.h>
 
+#include <string>
+
+// The CAN side of the HUD: who drives, the link's health, and the command frames.
+struct HudBus {
+    bool canMode = false;   // false: keyboard drives
+    std::string interface;  // e.g. "vcan0"
+    bool connected = false;
+    std::string error;      // why not connected
+    double txPerSecond = 0; // [frames/s] over the last second
+    double rxPerSecond = 0;
+    BusCommands commands;   // latest command frames: state and age
+    bool steerOk = false;   // the fail-safe's verdict (see core/command_guard.hpp)
+    bool driveOk = false;
+};
+
 // Everything the HUD shows for one frame. A plain struct, so the HUD doesn't
-// care where the numbers come from (the simulation now, CAN frames later).
+// care where the numbers come from.
 struct HudData {
     VehicleState car;         // as drawn (interpolated)
     VehicleCommand command;   // what the physics is applying
     TrackPosition onTrack;    // where the car is on the track
+    double headingError  = 0; // [rad] car heading - road heading, + = pointing left
     double trackLength   = 0; // [m]
     double trackWidth    = 0; // [m]
     double maxSteerAngle = 0; // [rad] full lock, the steering bar's scale
+    HudBus bus;
 };
 
-// The heads-up display: a small panel in the top-left corner with speed,
-// steering (actual vs requested), throttle/brake and the track position.
+// The heads-up display: a small panel in the top-left corner with who drives
+// (keyboard or CAN), speed, steering (actual vs requested), throttle/brake,
+// the track position and the CAN bus status.
 //
 // Drawn with Dear ImGui, an "immediate mode" UI library: every frame the code
 // simply describes what to show, and ImGui turns that into triangles. There

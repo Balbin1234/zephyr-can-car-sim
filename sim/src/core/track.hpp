@@ -55,6 +55,12 @@ private:
     double width_ = 0.0;
 };
 
+// How far a heading points away from the road direction: carHeading -
+// roadHeading, wrapped into [-pi, pi]. Positive = pointing left of the road
+// (counter-clockwise, ISO 8855). Together with the lateral offset, this is
+// what a lane-keeping controller steers on.
+double headingError(double carHeading, double roadHeading);
+
 // The circuit the simulator drives on: about 440 m of two-lane road (2 x 3.5 m),
 // counter-clockwise, with a long start straight along +x, a tight left-hander,
 // an S-bend and a long sweeper. Tightest corner radius about 12 m.
