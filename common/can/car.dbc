@@ -1,0 +1,40 @@
+VERSION ""
+
+NS_ :
+
+BS_:
+
+BU_: SIM ECU
+
+BO_ 256 STEER_CMD: 2 ECU
+ SG_ steer_angle : 0|16@1- (0.0001,0) [-3.2767|3.2767] "rad" SIM
+
+BO_ 257 DRIVE_CMD: 2 ECU
+ SG_ throttle : 0|8@1+ (0.005,0) [0|1] "" SIM
+ SG_ brake : 8|8@1+ (0.005,0) [0|1] "" SIM
+
+BO_ 512 CHASSIS: 4 SIM
+ SG_ wheel_speed : 0|16@1+ (0.01,0) [0|655.34] "m/s" ECU
+ SG_ steer_angle : 16|16@1- (0.0001,0) [-3.2767|3.2767] "rad" ECU
+
+BO_ 528 LANE: 4 SIM
+ SG_ lateral_offset : 0|16@1- (0.001,0) [-32.767|32.767] "m" ECU
+ SG_ heading_error : 16|16@1- (0.0001,0) [-3.2767|3.2767] "rad" ECU
+
+BO_ 544 LAP: 2 SIM
+ SG_ distance : 0|16@1+ (0.1,0) [0|6553.4] "m" ECU
+
+CM_ "Message set for zephyr-can-car-sim. Must match common/can/car_can.h; sim/tests/car_can_test.cpp checks it.";
+CM_ BO_ 256 "Requested front-wheel angle, +left. 50 Hz.";
+CM_ BO_ 257 "Pedal requests as fractions 0..1. 50 Hz.";
+CM_ BO_ 512 "Vehicle speed and actual front-wheel angle. 100 Hz.";
+CM_ BO_ 528 "Lane sensor: offset from the centre line and heading vs the road, +left. 50 Hz.";
+CM_ BO_ 544 "Distance along the lap from the start line. 10 Hz.";
+CM_ SG_ 256 steer_angle "Invalid marker: raw 0x8000.";
+CM_ SG_ 257 throttle "Invalid marker: raw 0xFF; raw 201..254 also invalid.";
+CM_ SG_ 257 brake "Invalid marker: raw 0xFF; raw 201..254 also invalid.";
+CM_ SG_ 512 wheel_speed "Invalid marker: raw 0xFFFF.";
+CM_ SG_ 512 steer_angle "Invalid marker: raw 0x8000.";
+CM_ SG_ 528 lateral_offset "Invalid marker: raw 0x8000.";
+CM_ SG_ 528 heading_error "Invalid marker: raw 0x8000.";
+CM_ SG_ 544 distance "Invalid marker: raw 0xFFFF.";

@@ -25,6 +25,7 @@ constexpr ImU32 kRequestColor = IM_COL32(255, 255, 255, 255);
 constexpr ImU32 kCentreColor  = IM_COL32(150, 150, 150, 255);
 constexpr ImVec4 kThrottleColor{0.30f, 0.75f, 0.35f, 1.0f};
 constexpr ImVec4 kBrakeColor{0.90f, 0.30f, 0.25f, 1.0f};
+constexpr ImVec4 kCanColor{0.40f, 0.75f, 1.00f, 1.0f};
 
 double degrees(double radians)
 {
@@ -94,9 +95,73 @@ void trackSection(const HudData& d)
     ImGui::SameLine();
     ImGui::TextColored(std::abs(offset) > 0.5 * d.trackWidth ? kWarnText : kDimText, "(%s)", where);
 
+    char heading[32];
+    formatSteer(heading, d.headingError); // same "x.x° left/right" wording
+    ImGui::Text("Heading %s", heading);
+    ImGui::SameLine();
+    ImGui::TextColored(kDimText, "vs road");
+
     ImGui::Text("Lap     %.0f / %.0f m", d.onTrack.distance, d.trackLength);
     ImGui::ProgressBar(static_cast<float>(d.onTrack.distance / d.trackLength),
                        {kBarWidth, ImGui::GetFrameHeight() * 0.4f}, "");
+}
+
+// "KEYBOARD" or "CAN" as a coloured tag, with the key that switches.
+void modeLine(const HudBus& bus)
+{
+    const ImVec4 color = bus.canMode ? kCanColor : kDimText;
+    ImGui::TextColored(color, "%s", bus.canMode ? "CAN" : "KEYBOARD");
+    ImGui::SameLine();
+    ImGui::TextColored(kDimText, "drives   [C] switch");
+}
+
+// One command frame: how old it is, or why it isn't used.
+void commandLine(const char* name, FrameState state, double age, bool ok)
+{
+    ImGui::TextUnformatted(name);
+    ImGui::SameLine(kLabelWidth + 24.0f);
+    switch (state) {
+    case FrameState::NeverSeen:
+        ImGui::TextColored(kDimText, "none yet");
+        break;
+    case FrameState::Invalid:
+        ImGui::TextColored(kWarnText, "invalid");
+        break;
+    case FrameState::Valid:
+        if (ok) {
+            ImGui::Text("%.0f ms ago", age * 1000.0);
+        } else {
+            ImGui::TextColored(kWarnText, "timeout (%.1f s)", age);
+        }
+        break;
+    }
+}
+
+void busSection(const HudBus& bus)
+{
+    if (bus.connected) {
+        ImGui::Text("%s", bus.interface.c_str());
+        ImGui::SameLine();
+        ImGui::TextColored(kDimText, "tx %.0f/s  rx %.0f/s", bus.txPerSecond, bus.rxPerSecond);
+    } else {
+        ImGui::TextColored(kWarnText, "%s",
+                           bus.error.empty() ? "CAN not connected" : bus.error.c_str());
+        ImGui::TextColored(kDimText, "retrying; run scripts/vcan-up.sh");
+    }
+
+    commandLine("STEER_CMD", bus.commands.steer.state, bus.commands.steer.age, bus.steerOk);
+    commandLine("DRIVE_CMD", bus.commands.drive.state, bus.commands.drive.age, bus.driveOk);
+
+    // Only in CAN mode do the commands drive the car, so only then is a bad one an alarm.
+    if (bus.canMode && !(bus.steerOk && bus.driveOk)) {
+        ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * 1.2f);
+        ImGui::TextColored(kWarnText, "CAN TIMEOUT");
+        ImGui::PopFont();
+        ImGui::TextColored(kWarnText, "%s",
+                           !bus.driveOk && !bus.steerOk ? "braking, steering held"
+                           : !bus.driveOk               ? "braking"
+                                                        : "steering held");
+    }
 }
 
 } // namespace
@@ -173,6 +238,9 @@ void Hud::draw(const HudData& d)
     ImGui::SetNextWindowBgAlpha(0.65f);
     ImGui::Begin("HUD", nullptr, kFlags);
 
+    modeLine(d.bus);
+    ImGui::Separator();
+
     // Speed: big number, km/h for the driver; m/s (the sim's unit) beside it.
     ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * kSpeedScale);
     ImGui::Text("%3.0f", d.car.speed * 3.6);
@@ -199,6 +267,9 @@ void Hud::draw(const HudData& d)
 
     ImGui::Separator();
     trackSection(d);
+
+    ImGui::Separator();
+    busSection(d.bus);
 
     ImGui::End();
     ImGui::Render();

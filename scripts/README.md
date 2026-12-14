@@ -10,7 +10,9 @@ Small helper scripts for development and CI. Conventions:
 |---------------------------|------------------------------------------------------|
 | `build.sh`                | Configure (if needed) and build the simulator into `build/sim` (`--release`, `--debug`, `--clean`) |
 | `run.sh`                  | Build incrementally, then run `car_sim` (`--no-build`; `-- <args>` go to the app) |
+| `test.sh`                 | Build, then run all tests with CTest (`--verbose` shows passing output too) |
+| `vcan-up.sh`              | Load `vcan`, create and bring up `vcan0` (`--down` deletes it; uses sudo) |
 | `format.sh`               | Run clang-format on all tracked C/C++ files (`--check` for CI) |
 | `setup-github-labels.sh`  | Create the issue labels used for planning (needs `gh`) |
 
-Planned: `vcan-up.sh` (create `vcan0`), `run-all.sh` (start sim + ECUs).
+Planned: `run-all.sh` (start sim + ECUs).

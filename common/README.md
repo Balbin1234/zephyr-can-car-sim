@@ -3,10 +3,11 @@
 Code and definitions shared by the simulator (`sim/`, C++) and the ECUs
 (`ecus/`, C on Zephyr).
 
-Planned contents:
+Contents:
 
-- `can/` – CAN message IDs, payload structs, scaling and encode/decode
-  helpers. Single source of truth for the bus protocol.
+- [`can/`](can/README.md) – the CAN message set: IDs, payload structs,
+  scaling, invalid markers and pack/unpack functions, plus `car.dbc` for
+  tools. Single source of truth for the bus protocol.
 
 Constraints, because both worlds include these files:
 

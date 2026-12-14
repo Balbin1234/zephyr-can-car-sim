@@ -1,18 +1,21 @@
 # sim
 
 The host-side car simulator: C++20, SDL3 for window and input, OpenGL 4.5
-core for rendering. Later it will own the vehicle physics and talk to the
-ECUs over SocketCAN (`vcan0`).
+core for rendering. It is the "physical car": it runs the vehicle physics,
+publishes the sensor frames on `vcan0` and applies the commands the ECUs
+send back (see [common/can](../common/can/README.md) for the frames).
 
-Dependencies (SDL3, glad) are fetched and built by CMake via `FetchContent`,
-so nothing third-party is vendored into the repository.
+Dependencies (SDL3, glad, GLM, Dear ImGui) are fetched and built by CMake
+via `FetchContent`, so nothing third-party is vendored into the repository.
 
 From the repo root:
 
 ```sh
 scripts/run.sh               # build (Debug) if needed, then run
+scripts/run.sh -- --can      # start with the CAN bus driving (C toggles)
 scripts/run.sh --release     # same with an optimised build
 scripts/build.sh --clean     # wipe build/sim and rebuild from scratch
+scripts/test.sh              # build and run all tests
 ```
 
 The scripts are thin wrappers around plain CMake, which works just as well:
@@ -22,3 +25,19 @@ cmake -S sim -B build/sim -G Ninja -DCMAKE_BUILD_TYPE=Debug
 cmake --build build/sim -j
 ./build/sim/car_sim
 ```
+
+## Layout
+
+| Folder          | Library    | Contents                                                     |
+|-----------------|------------|--------------------------------------------------------------|
+| `src/core/`     | `sim_core` | Physics, track, the command fail-safe. No SDL, GL or OS calls |
+| `src/can/`      | `sim_can`  | `CanSocket` (one raw socket), `CanLink` (I/O thread, fixed send rates), `VehicleBus` (the message set on top) |
+| `src/platform/` | `car_sim`  | SDL window and keyboard                                      |
+| `src/render/`   | `car_sim`  | OpenGL: shader, camera, car and track                        |
+| `src/ui/`       | `car_sim`  | The ImGui HUD                                                |
+| `src/app/`      | `car_sim`  | The main loop that ties it together                          |
+| `tests/`        |            | One executable per area, run by CTest                        |
+
+`can_link` and `vehicle_bus` need `vcan0` (`scripts/vcan-up.sh`) and report
+"Skipped" without it. Don't run them while the sim is running: they use
+the same bus.

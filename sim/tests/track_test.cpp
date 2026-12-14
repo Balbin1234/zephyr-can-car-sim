@@ -161,6 +161,21 @@ void badInputThrows()
           "2 points, repeated point and zero width throw; 3 good points don't");
 }
 
+void headingErrorWraps()
+{
+    // Cases: plain difference, the car several turns "unwrapped" (heading is
+    // never wrapped in VehicleState), and across the +-pi seam.
+    const double small   = headingError(0.30, 0.25);
+    const double unwound = headingError(0.30 + 6.0 * kPi, 0.25);
+    const double seam    = headingError(kPi - 0.1, -kPi + 0.1); // car 0.2 rad clockwise of road
+    const double right   = headingError(-0.2, 0.0);
+    check(near(small, 0.05, 1e-12) && near(unwound, 0.05, 1e-9) && near(seam, -0.2, 1e-12) &&
+              near(right, -0.2, 1e-12),
+          "heading error wraps into [-pi, pi], + = left of the road",
+          std::format("{:+.3f}, {:+.3f} (3 turns on), {:+.3f} (across pi), {:+.3f} rad", small,
+                      unwound, seam, right));
+}
+
 void carStartsInTheRightLane()
 {
     const VehicleParams params{};
@@ -198,6 +213,7 @@ int main()
     distanceWrapsAtTheStartLine();
     defaultTrackIsDrivable();
     badInputThrows();
+    headingErrorWraps();
     carStartsInTheRightLane();
     return test::report();
 }

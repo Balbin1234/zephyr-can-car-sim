@@ -21,6 +21,8 @@ constexpr double kTargetFrameTime = 1.0 / 60.0; // [s] frame cap when vsync is u
 
 constexpr double kPixelsPerMeter = 20.0; // camera zoom: 64 m x 36 m visible at 1280x720
 
+constexpr const char* kCanInterface = "vcan0";
+
 // Wall-clock time in seconds since SDL_Init. Converting before dividing
 // matters: SDL_GetTicksNS() is an integer, and integer division would
 // truncate to whole seconds.
@@ -31,9 +33,10 @@ double nowSeconds()
 
 } // namespace
 
-App::App()
+App::App(bool startInCanMode)
     : window_("Car Sim", kWindowWidth, kWindowHeight), hud_(window_.handle(), window_.glContext()),
-      sim_(VehicleParams{}, makeDefaultTrack()), trackView_(sim_.track())
+      sim_(VehicleParams{}, makeDefaultTrack()), trackView_(sim_.track()), bus_(kCanInterface),
+      canMode_(startInCanMode)
 {
     if (!window_.setVsync(true)) {
         capFrameRate_ = true;
@@ -45,7 +48,8 @@ App::App()
     setViewport(window_.framebufferSize());
 
     std::cout << "drive: Up/W throttle | Down/S brake | Left/A, Right/D steer\n"
-              << "keys:  Esc quit | F11 toggle frame cap | F12 freeze 1 s (tests the clamp)\n";
+              << "keys:  C keyboard/CAN driving | Esc quit | F11 toggle frame cap | "
+                 "F12 freeze 1 s (tests the clamp)\n";
 }
 
 void App::run()
@@ -68,8 +72,9 @@ void App::run()
         handleEvents(); // also updates SDL's key state
         // Sample the driver once per frame; every physics step this frame
         // uses that command (sample-and-hold, like a real actuator input).
-        command_        = readKeyboardCommand(sim_.current(), sim_.params());
+        readCommand();
         const int steps = stepSimulation(frameTime);
+        publishSensors();
         render();
         window_.swap();
 
@@ -110,6 +115,10 @@ void App::handleKey(const SDL_KeyboardEvent& key)
     case SDLK_ESCAPE:
         running_ = false;
         break;
+    case SDLK_C:
+        canMode_ = !canMode_;
+        std::cout << (canMode_ ? "CAN drives\n" : "keyboard drives\n");
+        break;
     case SDLK_F11: // debug: compare capped vs uncapped timing
         capFrameRate_ = !capFrameRate_;
         std::cout << "frame cap " << (capFrameRate_ ? "on" : "off") << '\n';
@@ -120,6 +129,31 @@ void App::handleKey(const SDL_KeyboardEvent& key)
     default:
         break;
     }
+}
+
+void App::readCommand()
+{
+    // The fail-safe always runs, so the HUD can show its verdict in keyboard
+    // mode too; it only drives the car in CAN mode.
+    busCommands_ = bus_.commands();
+    guarded_     = guardBusCommands(busCommands_, sim_.current().steerAngle);
+    command_     = canMode_ ? guarded_.command : readKeyboardCommand(sim_.current(), sim_.params());
+}
+
+void App::publishSensors()
+{
+    // The real (not interpolated) state after this frame's steps. Physics
+    // runs at 100 Hz but in bursts once per frame, so CHASSIS (100 Hz) repeats
+    // a value now and then; the period is the contract, not the freshness.
+    const VehicleState& car   = sim_.current();
+    const TrackPosition& road = sim_.trackPosition();
+    bus_.publish({
+        .wheelSpeed    = car.speed,
+        .steerAngle    = car.steerAngle,
+        .lateralOffset = road.lateralOffset,
+        .headingError  = headingError(car.heading, road.heading),
+        .lapDistance   = road.distance,
+    });
 }
 
 int App::stepSimulation(double frameTime)
@@ -158,13 +192,27 @@ void App::render()
     renderer_.endFrame();
 
     // The HUD goes on top, straight into the window.
+    const CanLink::Status bus = bus_.status();
     hud_.draw({
         .car           = car,
         .command       = sim_.lastCommand(),
         .onTrack       = sim_.trackPosition(),
+        .headingError  = headingError(car.heading, sim_.trackPosition().heading),
         .trackLength   = sim_.track().length(),
         .trackWidth    = sim_.track().width(),
         .maxSteerAngle = sim_.params().maxSteerAngle,
+        .bus =
+            {
+                .canMode     = canMode_,
+                .interface   = bus_.interface(),
+                .connected   = bus.connected,
+                .error       = bus.error,
+                .txPerSecond = canTxRate_,
+                .rxPerSecond = canRxRate_,
+                .commands    = busCommands_,
+                .steerOk     = guarded_.steerOk,
+                .driveOk     = guarded_.driveOk,
+            },
     });
 }
 
@@ -192,11 +240,17 @@ void App::recordFrame(double frameStart, int steps, bool clamped)
         return;
     }
 
-    std::cout << std::format("{:7.1f} fps | {:5.1f} ticks/s | max {:2} ticks/frame | "
-                             "{} clamped | sim {:8.2f} s, wall {:8.2f} s\n",
-                             stats_.frames / elapsed, static_cast<double>(stats_.steps) / elapsed,
-                             stats_.maxStepsPerFrame, stats_.clampedFrames, sim_.time(),
-                             frameStart - startTime_)
+    const CanLink::Status bus = bus_.status();
+    canTxRate_                = static_cast<double>(bus.sent - stats_.canSent) / elapsed;
+    canRxRate_                = static_cast<double>(bus.received - stats_.canReceived) / elapsed;
+
+    std::cout << std::format(
+                     "{:7.1f} fps | {:5.1f} ticks/s | max {:2} ticks/frame | "
+                     "{} clamped | sim {:8.2f} s, wall {:8.2f} s | CAN tx {:.0f}/s rx {:.0f}/s{}\n",
+                     stats_.frames / elapsed, static_cast<double>(stats_.steps) / elapsed,
+                     stats_.maxStepsPerFrame, stats_.clampedFrames, sim_.time(),
+                     frameStart - startTime_, canTxRate_, canRxRate_,
+                     bus.connected ? "" : " (" + bus.error + ")")
               << std::flush;
-    stats_ = Stats{.windowStart = frameStart};
+    stats_ = Stats{.windowStart = frameStart, .canSent = bus.sent, .canReceived = bus.received};
 }
