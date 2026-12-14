@@ -6,7 +6,7 @@
 
 namespace {
 
-constexpr std::chrono::milliseconds kTick{10}; // the link's timer; every period below is a multiple
+constexpr auto kTick = VehicleBus::kTick;
 
 int ticks(unsigned periodMs)
 {

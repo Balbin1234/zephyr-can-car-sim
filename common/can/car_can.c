@@ -35,7 +35,7 @@ static const struct signal DIST   = {0.1f, 0, 65534, 0xFFFF};            /* m, u
  * comparison with NaN is false, so "!(in range)" also catches NaN.
  * r in (min - 0.5, max + 0.5) is exactly "rounds to min..max".
  */
-static int to_raw(const struct signal *s, float value, int32_t *raw)
+static int to_raw(const struct signal* s, float value, int32_t* raw)
 {
     const double r = (double)value / (double)s->step;
     if (!(r > (double)s->min_raw - 0.5 && r < (double)s->max_raw + 0.5)) {
@@ -48,7 +48,7 @@ static int to_raw(const struct signal *s, float value, int32_t *raw)
 
 /* Raw -> physical. The marker, and any other raw value outside the range
  * (e.g. 201..254 for a pedal), gives NAN. */
-static float from_raw(const struct signal *s, int32_t raw)
+static float from_raw(const struct signal* s, int32_t raw)
 {
     if (raw < s->min_raw || raw > s->max_raw) {
         return NAN;
@@ -63,28 +63,28 @@ static int is_invalid(float value)
 
 /* --- Byte order: little-endian, explicit shifts ------------------------------ */
 
-static void put_u8(uint8_t *p, int32_t raw)
+static void put_u8(uint8_t* p, int32_t raw)
 {
     p[0] = (uint8_t)raw;
 }
 
 /* int16 and uint16 alike: converting to uint16_t is defined as modulo 2^16,
  * which is exactly the two's-complement bit pattern for negative values. */
-static void put_16(uint8_t *p, int32_t raw)
+static void put_16(uint8_t* p, int32_t raw)
 {
     const uint16_t u = (uint16_t)raw;
-    p[0] = (uint8_t)(u & 0xFFu); /* low byte first */
-    p[1] = (uint8_t)(u >> 8);
+    p[0]             = (uint8_t)(u & 0xFFu); /* low byte first */
+    p[1]             = (uint8_t)(u >> 8);
 }
 
-static int32_t get_u16(const uint8_t *p)
+static int32_t get_u16(const uint8_t* p)
 {
     return (int32_t)((uint32_t)p[0] | ((uint32_t)p[1] << 8));
 }
 
 /* Reinterpret 0x8000..0xFFFF as negative without an implementation-defined
  * cast to int16_t. */
-static int32_t get_s16(const uint8_t *p)
+static int32_t get_s16(const uint8_t* p)
 {
     const int32_t u = get_u16(p);
     return u >= 0x8000 ? u - 0x10000 : u;
@@ -92,7 +92,7 @@ static int32_t get_s16(const uint8_t *p)
 
 /* --- STEER_CMD 0x100 ---------------------------------------------------------- */
 
-int car_can_steer_cmd_pack(uint8_t data[8], const struct car_can_steer_cmd *msg)
+int car_can_steer_cmd_pack(uint8_t data[8], const struct car_can_steer_cmd* msg)
 {
     int32_t angle;
     const int invalid = to_raw(&ANGLE, msg->steer_angle, &angle);
@@ -101,7 +101,7 @@ int car_can_steer_cmd_pack(uint8_t data[8], const struct car_can_steer_cmd *msg)
     return invalid;
 }
 
-int car_can_steer_cmd_unpack(struct car_can_steer_cmd *msg, const uint8_t *data, uint8_t len)
+int car_can_steer_cmd_unpack(struct car_can_steer_cmd* msg, const uint8_t* data, uint8_t len)
 {
     if (len < CAR_CAN_DLC_STEER_CMD) {
         return -1;
@@ -112,7 +112,7 @@ int car_can_steer_cmd_unpack(struct car_can_steer_cmd *msg, const uint8_t *data,
 
 /* --- DRIVE_CMD 0x101 ---------------------------------------------------------- */
 
-int car_can_drive_cmd_pack(uint8_t data[8], const struct car_can_drive_cmd *msg)
+int car_can_drive_cmd_pack(uint8_t data[8], const struct car_can_drive_cmd* msg)
 {
     int32_t throttle, brake;
     const int invalid =
@@ -123,7 +123,7 @@ int car_can_drive_cmd_pack(uint8_t data[8], const struct car_can_drive_cmd *msg)
     return invalid;
 }
 
-int car_can_drive_cmd_unpack(struct car_can_drive_cmd *msg, const uint8_t *data, uint8_t len)
+int car_can_drive_cmd_unpack(struct car_can_drive_cmd* msg, const uint8_t* data, uint8_t len)
 {
     if (len < CAR_CAN_DLC_DRIVE_CMD) {
         return -1;
@@ -135,7 +135,7 @@ int car_can_drive_cmd_unpack(struct car_can_drive_cmd *msg, const uint8_t *data,
 
 /* --- CHASSIS 0x200 ------------------------------------------------------------ */
 
-int car_can_chassis_pack(uint8_t data[8], const struct car_can_chassis *msg)
+int car_can_chassis_pack(uint8_t data[8], const struct car_can_chassis* msg)
 {
     int32_t speed, angle;
     const int invalid =
@@ -146,7 +146,7 @@ int car_can_chassis_pack(uint8_t data[8], const struct car_can_chassis *msg)
     return invalid;
 }
 
-int car_can_chassis_unpack(struct car_can_chassis *msg, const uint8_t *data, uint8_t len)
+int car_can_chassis_unpack(struct car_can_chassis* msg, const uint8_t* data, uint8_t len)
 {
     if (len < CAR_CAN_DLC_CHASSIS) {
         return -1;
@@ -158,7 +158,7 @@ int car_can_chassis_unpack(struct car_can_chassis *msg, const uint8_t *data, uin
 
 /* --- LANE 0x210 --------------------------------------------------------------- */
 
-int car_can_lane_pack(uint8_t data[8], const struct car_can_lane *msg)
+int car_can_lane_pack(uint8_t data[8], const struct car_can_lane* msg)
 {
     int32_t offset, heading;
     const int invalid = to_raw(&OFFSET, msg->lateral_offset, &offset) +
@@ -169,7 +169,7 @@ int car_can_lane_pack(uint8_t data[8], const struct car_can_lane *msg)
     return invalid;
 }
 
-int car_can_lane_unpack(struct car_can_lane *msg, const uint8_t *data, uint8_t len)
+int car_can_lane_unpack(struct car_can_lane* msg, const uint8_t* data, uint8_t len)
 {
     if (len < CAR_CAN_DLC_LANE) {
         return -1;
@@ -181,7 +181,7 @@ int car_can_lane_unpack(struct car_can_lane *msg, const uint8_t *data, uint8_t l
 
 /* --- LAP 0x220 ---------------------------------------------------------------- */
 
-int car_can_lap_pack(uint8_t data[8], const struct car_can_lap *msg)
+int car_can_lap_pack(uint8_t data[8], const struct car_can_lap* msg)
 {
     int32_t distance;
     const int invalid = to_raw(&DIST, msg->distance, &distance);
@@ -190,7 +190,7 @@ int car_can_lap_pack(uint8_t data[8], const struct car_can_lap *msg)
     return invalid;
 }
 
-int car_can_lap_unpack(struct car_can_lap *msg, const uint8_t *data, uint8_t len)
+int car_can_lap_unpack(struct car_can_lap* msg, const uint8_t* data, uint8_t len)
 {
     if (len < CAR_CAN_DLC_LAP) {
         return -1;

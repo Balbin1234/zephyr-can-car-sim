@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Format all tracked C/C++ sources with the repo's .clang-format.
+# Format our C/C++ sources (tracked, plus new files not yet added) with the
+# repo's .clang-format.
 #
 # Usage:
 #   scripts/format.sh           rewrite files in place
@@ -13,6 +14,8 @@ if [[ "${1:-}" == "--check" ]]; then
     mode=(--dry-run --Werror)
 fi
 
-# Only files under version control, so build/ and fetched deps are never touched.
-git ls-files -z -- '*.c' '*.h' '*.cpp' '*.hpp' \
+# Files git knows or would add (--others --exclude-standard: new files that
+# aren't ignored), so a check before the first commit covers them too, while
+# build/ and fetched deps (gitignored) are never touched.
+git ls-files -z --cached --others --exclude-standard -- '*.c' '*.h' '*.cpp' '*.hpp' \
     | xargs -0 --no-run-if-empty clang-format "${mode[@]}"

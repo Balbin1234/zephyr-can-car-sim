@@ -55,8 +55,7 @@ bool sameBytes(const std::uint8_t* data, const Bytes& expected)
 // One table row per signal, so the generic checks below can run on all of
 // them. `set` puts a value into the message struct, `get` reads it back.
 
-template <typename Msg>
-struct Signal {
+template <typename Msg> struct Signal {
     const char* name;
     float factor;   // physical value of one raw step
     float min, max; // valid physical range (the invalid marker excluded)
@@ -64,8 +63,7 @@ struct Signal {
     void (*set)(Msg&, float);
 };
 
-template <typename Msg>
-struct Frame {
+template <typename Msg> struct Frame {
     const char* name;
     int (*pack)(std::uint8_t[8], const Msg*);
     int (*unpack)(Msg*, const std::uint8_t*, std::uint8_t);
@@ -81,30 +79,42 @@ struct Frame {
     }
 
 const Frame<car_can_steer_cmd> kSteerCmd{
-    "STEER_CMD", car_can_steer_cmd_pack, car_can_steer_cmd_unpack, CAR_CAN_DLC_STEER_CMD,
+    "STEER_CMD",
+    car_can_steer_cmd_pack,
+    car_can_steer_cmd_unpack,
+    CAR_CAN_DLC_STEER_CMD,
     {SIGNAL(car_can_steer_cmd, steer_angle, 0.0001f, -3.2767f, 3.2767f)}};
 
-const Frame<car_can_drive_cmd> kDriveCmd{
-    "DRIVE_CMD", car_can_drive_cmd_pack, car_can_drive_cmd_unpack, CAR_CAN_DLC_DRIVE_CMD,
-    {SIGNAL(car_can_drive_cmd, throttle, 0.005f, 0.0f, 1.0f),
-     SIGNAL(car_can_drive_cmd, brake, 0.005f, 0.0f, 1.0f)}};
+const Frame<car_can_drive_cmd> kDriveCmd{"DRIVE_CMD",
+                                         car_can_drive_cmd_pack,
+                                         car_can_drive_cmd_unpack,
+                                         CAR_CAN_DLC_DRIVE_CMD,
+                                         {SIGNAL(car_can_drive_cmd, throttle, 0.005f, 0.0f, 1.0f),
+                                          SIGNAL(car_can_drive_cmd, brake, 0.005f, 0.0f, 1.0f)}};
 
 const Frame<car_can_chassis> kChassis{
-    "CHASSIS", car_can_chassis_pack, car_can_chassis_unpack, CAR_CAN_DLC_CHASSIS,
+    "CHASSIS",
+    car_can_chassis_pack,
+    car_can_chassis_unpack,
+    CAR_CAN_DLC_CHASSIS,
     {SIGNAL(car_can_chassis, wheel_speed, 0.01f, 0.0f, 655.34f),
      SIGNAL(car_can_chassis, steer_angle, 0.0001f, -3.2767f, 3.2767f)}};
 
-const Frame<car_can_lane> kLane{
-    "LANE", car_can_lane_pack, car_can_lane_unpack, CAR_CAN_DLC_LANE,
-    {SIGNAL(car_can_lane, lateral_offset, 0.001f, -32.767f, 32.767f),
-     SIGNAL(car_can_lane, heading_error, 0.0001f, -3.2767f, 3.2767f)}};
+const Frame<car_can_lane> kLane{"LANE",
+                                car_can_lane_pack,
+                                car_can_lane_unpack,
+                                CAR_CAN_DLC_LANE,
+                                {SIGNAL(car_can_lane, lateral_offset, 0.001f, -32.767f, 32.767f),
+                                 SIGNAL(car_can_lane, heading_error, 0.0001f, -3.2767f, 3.2767f)}};
 
-const Frame<car_can_lap> kLap{"LAP", car_can_lap_pack, car_can_lap_unpack, CAR_CAN_DLC_LAP,
+const Frame<car_can_lap> kLap{"LAP",
+                              car_can_lap_pack,
+                              car_can_lap_unpack,
+                              CAR_CAN_DLC_LAP,
                               {SIGNAL(car_can_lap, distance, 0.1f, 0.0f, 6553.4f)}};
 
 // A message with every signal at a harmless valid value (the middle of its range).
-template <typename Msg>
-Msg midMessage(const Frame<Msg>& f)
+template <typename Msg> Msg midMessage(const Frame<Msg>& f)
 {
     Msg m{};
     for (const auto& s : f.signals) {
@@ -140,8 +150,7 @@ void idsLengthsAndPeriods()
     }
     // Lower ID wins arbitration, so the commands must have the lowest IDs.
     const unsigned highestCommand = std::max(CAR_CAN_ID_STEER_CMD, CAR_CAN_ID_DRIVE_CMD);
-    const unsigned lowestSensor =
-        std::min({CAR_CAN_ID_CHASSIS, CAR_CAN_ID_LANE, CAR_CAN_ID_LAP});
+    const unsigned lowestSensor   = std::min({CAR_CAN_ID_CHASSIS, CAR_CAN_ID_LANE, CAR_CAN_ID_LAP});
     check(highestCommand < lowestSensor && lowestSensor <= 0x7FF,
           "commands outrank sensors, all IDs are 11-bit",
           std::format("highest command 0x{:03X} < lowest sensor 0x{:03X}", highestCommand,
@@ -160,8 +169,8 @@ void exactBytes()
     std::uint8_t d[8];
 
     car_can_chassis chassis{.wheel_speed = 12.34f, .steer_angle = -0.1f};
-    expect("CHASSIS 12.34 m/s, -0.1 rad -> D2 04 18 FC, rest 0", d, car_can_chassis_pack(d, &chassis),
-           {0xD2, 0x04, 0x18, 0xFC, 0, 0, 0, 0});
+    expect("CHASSIS 12.34 m/s, -0.1 rad -> D2 04 18 FC, rest 0", d,
+           car_can_chassis_pack(d, &chassis), {0xD2, 0x04, 0x18, 0xFC, 0, 0, 0, 0});
 
     car_can_lane lane{.lateral_offset = -1.75f, .heading_error = 0.0123f};
     expect("LANE -1.75 m, 0.0123 rad -> 2A F9 7B 00", d, car_can_lane_pack(d, &lane),
@@ -191,13 +200,12 @@ void exactBytes()
 
 // pack then unpack across each signal's whole range: the error must stay
 // within half a scaling step (that's what rounding to nearest gives).
-template <typename Msg>
-void roundTrips(const Frame<Msg>& f)
+template <typename Msg> void roundTrips(const Frame<Msg>& f)
 {
     for (const auto& s : f.signals) {
-        double worst  = 0.0;
-        int failures  = 0;
-        const int n   = 2000;
+        double worst = 0.0;
+        int failures = 0;
+        const int n  = 2000;
         for (int i = 0; i <= n; ++i) {
             const float x = s.min + (s.max - s.min) * static_cast<float>(i) / n;
             Msg in        = midMessage(f);
@@ -220,12 +228,11 @@ void roundTrips(const Frame<Msg>& f)
 
 // The last valid value packs fine, one step beyond becomes the invalid
 // marker, and anything non-finite or huge does too.
-template <typename Msg>
-void limits(const Frame<Msg>& f)
+template <typename Msg> void limits(const Frame<Msg>& f)
 {
     for (const auto& s : f.signals) {
         std::string detail;
-        bool ok = true;
+        bool ok      = true;
         auto packOne = [&](float x, int expectInvalid) {
             Msg in = midMessage(f);
             s.set(in, x);
@@ -250,15 +257,14 @@ void limits(const Frame<Msg>& f)
             packOne(bad, 1);                           // 1e30 would overflow a naive lroundf()
         }
         check(ok, std::format("{}.{} limits and invalid input", f.name, s.name),
-              ok ? std::format("[{}, {}] valid; one step out, NaN, +-inf, +-1e30 -> invalid",
-                               s.min, s.max)
+              ok ? std::format("[{}, {}] valid; one step out, NaN, +-inf, +-1e30 -> invalid", s.min,
+                               s.max)
                  : detail);
     }
 }
 
 // Every signal of the frame invalid at once: each one is counted.
-template <typename Msg>
-void allInvalidAreCounted(const Frame<Msg>& f)
+template <typename Msg> void allInvalidAreCounted(const Frame<Msg>& f)
 {
     Msg in{};
     for (const auto& s : f.signals) {
@@ -273,8 +279,7 @@ void allInvalidAreCounted(const Frame<Msg>& f)
           std::format("pack {}, unpack {}, bytes [{}]", packed, unpacked, hex(d, f.dlc)));
 }
 
-template <typename Msg>
-void framing(const Frame<Msg>& f)
+template <typename Msg> void framing(const Frame<Msg>& f)
 {
     const Msg in = midMessage(f);
 
@@ -307,8 +312,8 @@ void framing(const Frame<Msg>& f)
 
     check(zeros && same && shortResult == -1,
           std::format("{}: unused bytes 0, extra bytes ignored, short frame -> -1", f.name),
-          std::format("bytes [{}], extra bytes changed nothing: {}, {}-byte frame -> {}",
-                      hex(d, 8), same, f.dlc - 1, shortResult));
+          std::format("bytes [{}], extra bytes changed nothing: {}, {}-byte frame -> {}", hex(d, 8),
+                      same, f.dlc - 1, shortResult));
 }
 
 // Raw values that aren't the marker but still lie outside the range (only
@@ -366,10 +371,10 @@ std::map<std::string, DbcFrame> readDbc(const std::string& path, bool& found)
     std::smatch m;
     while (std::getline(file, line)) {
         if (std::regex_search(line, m, frameLine)) {
-            current = m[2];
-            frames[current] = {.id     = static_cast<unsigned>(std::stoul(m[1])),
-                               .dlc    = static_cast<unsigned>(std::stoul(m[3])),
-                               .sender = m[4],
+            current         = m[2];
+            frames[current] = {.id      = static_cast<unsigned>(std::stoul(m[1])),
+                               .dlc     = static_cast<unsigned>(std::stoul(m[3])),
+                               .sender  = m[4],
                                .signals = {}};
         } else if (!current.empty() && std::regex_search(line, m, signalLine)) {
             frames[current].signals[m[1]] = {.start        = std::stoi(m[2]),
@@ -402,11 +407,16 @@ void dbcMatchesTheHeader()
         double factor;
     };
     const Expected rows[] = {
-        {"STEER_CMD", CAR_CAN_ID_STEER_CMD, CAR_CAN_DLC_STEER_CMD, "ECU", "steer_angle", 0, 16, true, 0.0001},
-        {"DRIVE_CMD", CAR_CAN_ID_DRIVE_CMD, CAR_CAN_DLC_DRIVE_CMD, "ECU", "throttle", 0, 8, false, 0.005},
-        {"DRIVE_CMD", CAR_CAN_ID_DRIVE_CMD, CAR_CAN_DLC_DRIVE_CMD, "ECU", "brake", 8, 8, false, 0.005},
-        {"CHASSIS", CAR_CAN_ID_CHASSIS, CAR_CAN_DLC_CHASSIS, "SIM", "wheel_speed", 0, 16, false, 0.01},
-        {"CHASSIS", CAR_CAN_ID_CHASSIS, CAR_CAN_DLC_CHASSIS, "SIM", "steer_angle", 16, 16, true, 0.0001},
+        {"STEER_CMD", CAR_CAN_ID_STEER_CMD, CAR_CAN_DLC_STEER_CMD, "ECU", "steer_angle", 0, 16,
+         true, 0.0001},
+        {"DRIVE_CMD", CAR_CAN_ID_DRIVE_CMD, CAR_CAN_DLC_DRIVE_CMD, "ECU", "throttle", 0, 8, false,
+         0.005},
+        {"DRIVE_CMD", CAR_CAN_ID_DRIVE_CMD, CAR_CAN_DLC_DRIVE_CMD, "ECU", "brake", 8, 8, false,
+         0.005},
+        {"CHASSIS", CAR_CAN_ID_CHASSIS, CAR_CAN_DLC_CHASSIS, "SIM", "wheel_speed", 0, 16, false,
+         0.01},
+        {"CHASSIS", CAR_CAN_ID_CHASSIS, CAR_CAN_DLC_CHASSIS, "SIM", "steer_angle", 16, 16, true,
+         0.0001},
         {"LANE", CAR_CAN_ID_LANE, CAR_CAN_DLC_LANE, "SIM", "lateral_offset", 0, 16, true, 0.001},
         {"LANE", CAR_CAN_ID_LANE, CAR_CAN_DLC_LANE, "SIM", "heading_error", 16, 16, true, 0.0001},
         {"LAP", CAR_CAN_ID_LAP, CAR_CAN_DLC_LAP, "SIM", "distance", 0, 16, false, 0.1},
@@ -434,8 +444,7 @@ void dbcMatchesTheHeader()
     }
 }
 
-template <typename Msg>
-void frameChecks(const Frame<Msg>& f)
+template <typename Msg> void frameChecks(const Frame<Msg>& f)
 {
     roundTrips(f);
     limits(f);

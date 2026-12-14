@@ -104,6 +104,7 @@ ECU build instructions will follow with milestone M4.
   - [x] Keyboard/CAN switch (C), with a safe stop when commands are missing, stale or invalid
   - [x] HUD: who drives, heading error, bus status, command age, CAN TIMEOUT
   - [x] Tests: message-set contract (49 checks, incl. the DBC), link timing and the sim's bus node on `vcan0`
+  - [x] Physics on the bus's 10 ms tick: every CHASSIS frame is a new step, a command applies within one tick
 - [ ] **M4 – First ECU**: Zephyr app on `native_sim` that reads sensor frames and sends actuator commands
 - [ ] **M5 – More ECUs**: e.g. brake/ABS, body/lights; heartbeats and timeout handling
 - [ ] **M6 – CI**: GitHub Actions builds sim + ECUs, format check, Twister tests
