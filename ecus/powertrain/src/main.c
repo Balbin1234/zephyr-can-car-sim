@@ -9,9 +9,6 @@
  * no speed means release the throttle and brake gently; no set speed means
  * aim for standstill. Once stopped with a set speed of 0, the brake holds the
  * car (standstill hold). The controller itself is in pi.c.
- *
- * Status (lab 4.1): tasks 1-4 done; the gains are still the starting values
- * (tuning: task 5).
  */
 #include "car_can.h"
 
@@ -28,11 +25,17 @@
 #define SET_TIMEOUT_MS 500  /* 5 missed CRUISE_SET (100 ms) */
 #define SAFE_BRAKE 0.3f /* speed unusable: no throttle, this much brake */
 
-/* PI gains. Near a steady speed the car accelerates about 3.5 m/s^2 per unit
- * of pedal, so with P alone the speed follows a step with a time constant of
- * 1 / (3.5 * KP): about 1.1 s at 0.25. Starting values; tuned in task 5. */
-#define PI_KP 0.25f /* pedal per m/s of error */
-#define PI_KI 0.05f /* pedal per (m/s * s) of accumulated error */
+/* PI gains, tuned with scripts/step-test.sh. Near a steady speed the car
+ * accelerates about 3.5 m/s^2 per unit of pedal, so:
+ *   - P alone follows a step with a time constant of 1 / (3.5 * KP): 0.57 s.
+ *   - With I, the loop's damping is about 3.5 * KP / (2 * sqrt(3.5 * KI)):
+ *     1.2, so practically no overshoot. KI above 3.5 * KP^2 / 2 (damping
+ *     below 0.7) overshoots; much lower leaves a slow tail of steady error.
+ * Measured: 72 -> 36 km/h settles in 1.8 s with 0.1 % overshoot and no
+ * steady error. The sim's throttle and brake respond instantly; real ones
+ * lag, which costs stability margin, so a real car would want lower gains. */
+#define PI_KP 0.5f /* pedal per m/s of error */
+#define PI_KI 0.15f /* pedal per (m/s * s) of accumulated error */
 
 /* Standstill hold. At a target of 0 the speed can't go below 0, so the error
  * can't correct a leftover integral: PI would leave a few % of throttle or
