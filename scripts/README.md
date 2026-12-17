@@ -12,6 +12,9 @@ Small helper scripts for development and CI. Conventions:
 | `run.sh`                  | Build incrementally, then run `car_sim` (`--no-build`; `-- <args>` go to the app) |
 | `test.sh`                 | Build, then run all tests with CTest (`--verbose` shows passing output too) |
 | `vcan-up.sh`              | Load `vcan`, create and bring up `vcan0` (`--down` deletes it; uses sudo) |
+| `zephyr-setup.sh`         | Set up or update the west workspace around the repo: venv, Zephyr as pinned in `west.yml`, Python packages, Zephyr SDK (`--no-sdk`) |
+| `ecu-build.sh`            | Build `ecus/<name>` for `native_sim` into `build/<name>` (`--pristine`; `-- <west args>`) |
+| `ecu-run.sh`              | Build incrementally, then run `ecus/<name>` (`--no-build`; `-- <args>` go to `zephyr.exe`) |
 | `step-test.sh`            | Cruise-control step test: sends a set-speed profile, records the bus, prints rise time, overshoot, settling and steady error, writes CSV + PNG to `build/step-test/` (`--self-test`, `--help`) |
 | `format.sh`               | Run clang-format on all tracked C/C++ files (`--check` for CI) |
 | `setup-github-labels.sh`  | Create the issue labels used for planning (needs `gh`) |
