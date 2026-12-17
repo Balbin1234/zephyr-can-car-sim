@@ -123,13 +123,13 @@ step test play the driver: see [ecus/powertrain](ecus/powertrain/README.md).
   - [x] HUD: who drives, heading error, bus status, command age, CAN TIMEOUT
   - [x] Tests: message-set contract (49 checks, incl. the DBC), link timing and the sim's bus node on `vcan0`
   - [x] Physics on the bus's 10 ms tick: every CHASSIS frame is a new step, a command applies within one tick
-- [ ] **M4 – First ECU**: Zephyr app on `native_sim` that reads sensor frames and sends actuator commands
-  - [ ] West workspace with Zephyr v4.5.0 pinned in `west.yml`, Zephyr SDK 1.0.1, `scripts/zephyr-setup.sh`
-  - [ ] `ecus/powertrain` skeleton for `native_sim`: CAN on `vcan0` via devicetree overlay, 1 kHz tick, 1 ms real-time sync (receive-to-send 0.9 ms median)
-  - [ ] `CRUISE_SET` (0x300) in `common/can`; the sim sends it from `+`/`-` (`--no-hmi` to leave it to a test rig)
-  - [ ] HUD plot of set speed, speed, throttle and brake; `scripts/step-test.sh` scores rise time, overshoot, settling and steady error
-  - [ ] Firmware: CAN receive callbacks, a 50 Hz `k_timer` control thread, PI controller with anti-windup, ECU-side fail-safe
-  - [ ] Tuned: step response measured and plotted
+- [x] **M4 – First ECU**: Zephyr app on `native_sim` that reads sensor frames and sends actuator commands
+  - [x] West workspace with Zephyr v4.5.0 pinned in `west.yml`, Zephyr SDK 1.0.1, `scripts/zephyr-setup.sh`
+  - [x] `ecus/powertrain` skeleton for `native_sim`: CAN on `vcan0` via devicetree overlay, 1 kHz tick, 1 ms real-time sync (receive-to-send 0.9 ms median)
+  - [x] `CRUISE_SET` (0x300) in `common/can`; the sim sends it from `+`/`-` (`--no-hmi` to leave it to a test rig)
+  - [x] HUD plot of set speed, speed, throttle and brake; `scripts/step-test.sh` scores rise time, overshoot, settling and steady error
+  - [x] Firmware: CAN receive callbacks, a 50 Hz `k_timer` control thread, PI controller with anti-windup, ECU-side fail-safe, standstill hold
+  - [x] Tuned to Kp 0.5, Ki 0.15: 72 → 36 km/h settles in 1.8 s with 0.1 % overshoot and no steady error
 - [ ] **M5 – More ECUs**: e.g. brake/ABS, body/lights; heartbeats and timeout handling
 - [ ] **M6 – CI**: GitHub Actions builds sim + ECUs, format check, Twister tests
 - [ ] **M7 – Polish**: HUD with bus traffic, logging/replay with `candump`, demo video

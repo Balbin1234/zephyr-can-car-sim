@@ -43,8 +43,105 @@ Template:
 - `common/can` and `command_guard.hpp` now follow `.clang-format`.
   `format.sh` only checks tracked files, so they got past the check
   before the M3 commit.
+- **M4, the first ECU: cruise control on `native_sim`.**
+  - Zephyr v4.5.0 pinned in `west.yml`, with the repo's parent folder as
+    the west workspace. `scripts/zephyr-setup.sh` sets it all up (~3 GB
+    with the SDK); `scripts/ecu-run.sh powertrain` builds and runs.
+  - `CRUISE_SET` (0x300) carries the driver's set speed. The sim sends it
+    from `+`/`-`; with `--no-hmi` a test rig plays the driver. The IDs now
+    have three priority tiers: commands, sensors, driver inputs.
+  - The HUD plots the last 20 s of set speed, speed, throttle and brake.
+    `scripts/step-test.sh` plays the driver through 0 → 72 → 36 → 0 km/h
+    and scores each step: rise time, overshoot, settling time and steady
+    error, plus a CSV and a plot.
+  - The firmware: CAN receive callbacks store the latest speed and set
+    speed with their arrival time under a spinlock. A 50 Hz `k_timer`
+    thread takes one snapshot, runs a PI controller and sends DRIVE_CMD.
+    The ECU has its own fail-safe: no valid speed for 50 ms means brake
+    0.3, no set speed for 500 ms means aim for 0. At a set speed of 0 the
+    brake holds the car.
+  - I wrote the firmware following a lab. Claude wrote the receive
+    callbacks, finished the fail-safe's command selection, fixed my
+    anti-windup and added the standstill hold.
+
+**Tuning the cruise control**
+
+The fun part. Sim with `--no-hmi`, the ECU, and `step-test.sh`; change
+the gains, rebuild, run again. Five gain pairs, scored on the same
+profile:
+
+| Kp   | Ki   | Damping ζ (model) | 72 → 36: overshoot | settling  | 0 → 72: error after 20 s |
+|------|------|-------------------|--------------------|-----------|--------------------------|
+| 0.25 | 0.05 | 1.1               | 0.9 %              | 2.6 s     | −0.07 km/h               |
+| 0.25 | 0.01 | 2.5               | 0.0 %              | 3.0 s     | 1.26 km/h                |
+| 0.25 | 0.2  | 0.55              | **6.6 %**          | 4.6 s     | 0.00 km/h                |
+| 0.5  | 0.05 | 2.1               | 0.0 %              | 2.0 s     | 0.25 km/h                |
+| 0.5  | 0.15 | 1.2               | 0.1 %              | **1.8 s** | **0.00 km/h**            |
+
+What each run showed:
+- **0.25 / 0.05**, the lab's starting point, already met every target
+  (≤ 5 % overshoot, ≤ 8 s settling, ≤ 0.3 km/h error).
+- **More Ki (0.2)** gave visible overshoot: 6.6 %, over the limit. The
+  integral pushes the car past the set speed before the P term can stop
+  it.
+- **Less Ki (0.01)** never overshot, but it never really arrived either:
+  still 1.26 km/h short after 20 s at 72 km/h, and it took 15.6 s to
+  settle.
+- **More Kp (0.5)** was faster on every step with no overshoot, but left
+  0.25 km/h of error on the long step: the same slow tail as Ki 0.01,
+  milder.
+- **More Kp *and* more Ki (0.5 / 0.15)** kept the speed and lost the
+  tail. Best on every metric, so those are the gains now.
+
+The 0 → 72 rise time was about 5 s in every run. Full throttle gives
+3.5 m/s², and no gain can beat that: on a big step the car is at its
+limit, and the gains only shape the last few km/h.
 
 **Learned**
+- Near a steady speed the car is a first-order system, dv/dt ≈ 3.5·u
+  minus a little drag. Closing the loop with PI makes it second order:
+  `s² + 3.5·Kp·s + 3.5·Ki = 0`. So **Kp adds damping, Ki adds speed and
+  springiness**: ζ ≈ 3.5·Kp / (2·√(3.5·Ki)). Below ζ ≈ 0.7 it overshoots,
+  which gives a limit for this car: Ki ≲ 3.5·Kp² / 2.
+- Too much damping is bad too, just less visibly. At ζ ≈ 2 the response
+  splits into a fast part that does most of the work and a slow part
+  where the integral finishes the job: a time constant of ~10 s at
+  0.5 / 0.05, ~25 s at 0.25 / 0.01. That's the tail. **The knob is the
+  ratio of Ki to Kp², not either gain alone.**
+- Windup lives in the stored integral, not in the output. My first
+  anti-windup always integrated, then removed the I term from the output
+  while saturated: the output jumped, and the integral kept growing.
+  Conditional integration decides first and only integrates when that
+  doesn't push further into the limit.
+- Anti-windup had a side effect at standstill. It froze the integral
+  during the full-brake stop, so much of the ~8 % throttle from cruising
+  at 36 km/h survived. In two runs the car ended on 4–4.5 % throttle,
+  creeping at a few cm/s. At a target of 0 the error can't go negative,
+  so nothing corrects it. A speed controller has nothing to regulate at 0;
+  real cruise controls hand over to a standstill hold, and so does this
+  one now.
+- No D term needed: the car is first order, P already gives the damping,
+  and differentiating a speed that arrives in 0.01 m/s steps at 50 Hz
+  would mostly feed noise into the pedals. D earns its place in loops
+  with a second integrator, like lane keeping (steering → heading →
+  lateral offset).
+- `native_sim` only syncs with real time every 10 ms and ticks at 100 Hz
+  by default: a frame waited up to 9.5 ms, and in an echo test about half
+  the replies were lost. A 1 kHz tick plus `--rt-period=1e-3` brought
+  receive-to-send down to 0.9 ms median. Both were needed.
+- A blocking `can_send()` from a CAN receive callback deadlocks on
+  `native_sim`: the driver's receive thread runs the callback, and it's
+  also the thread that would report "sent".
+- `native_sim` keeps time on `CLOCK_MONOTONIC_RAW`, the opposite of the
+  sim's fix earlier this week, so its 20 ms period shows up as 18.9 ms in
+  `candump`. Like two ECUs with their own crystals, just with far more
+  drift.
+- A spinlock on one core is "interrupts off". It works in an ISR, where a
+  mutex can't sleep; on real hardware the CAN callback is an ISR.
+- Zephyr's `LOG_*` need a literal format string (no `cond ? "a" : "b"`),
+  and `-Wdouble-promotion` wants an explicit `(double)` for every float.
+- Board `.conf` files are only picked up when a build directory is first
+  configured; after adding one, build with `--pristine`.
 - Linux has more than one monotonic clock. `CLOCK_MONOTONIC` is slewed by
   time sync; `CLOCK_MONOTONIC_RAW` isn't. Here WSL's timesyncd was pulling
   the VM clock back, so MONOTONIC ran 3–9 % slower than RAW. SDL's timer
@@ -58,10 +155,24 @@ Template:
 **Problems / open questions**
 - Physics now runs on the CAN thread, so a slow step would delay the
   sends. Not measured yet; worth checking when the model grows.
+- The gains are tuned on an ideal actuator: the sim's throttle and brake
+  respond instantly. Real ones lag, which costs stability margin, so a
+  real car would want softer gains and a limit on how fast the pedal may
+  change. Adding actuator lag to the sim would make the tuning honest.
+- For Ki 0.2 the model's ζ ≈ 0.55 suggests ~12 % overshoot, but I
+  measured 4.5–6.6 %. The linear model ignores the drag curve and the
+  pedal limits; it's a guide for which way to turn the knobs, not a
+  prediction.
+- The standstill hold engages as a step, from ~5 % to 30 % brake at
+  0.1 m/s. Invisible in the sim; a real car would ramp it in.
+- Every gain change means a rebuild (a few seconds). `--kp`/`--ki`
+  options for `zephyr.exe` would make the next tuning session quicker.
+- `pi.c` is pure C but has no host unit test yet (M6).
 
 **Next week**
-- Start M4: the Zephyr workspace and a first ECU on `native_sim` that
-  reads CHASSIS/LANE and sends STEER_CMD/DRIVE_CMD.
+- Open the M4 PR and squash-merge it.
+- Plan M5: a lane-keeping ECU (LANE → STEER_CMD), the first loop that
+  needs something like a D term.
 
 ## Week 50 — 2026-12-08
 
