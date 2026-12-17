@@ -7,7 +7,8 @@
  *
  * If an input can't be trusted (invalid or stale), the fail-safe takes over:
  * no speed means release the throttle and brake gently; no set speed means
- * aim for standstill. The controller itself is in pi.c.
+ * aim for standstill. Once stopped with a set speed of 0, the brake holds the
+ * car (standstill hold). The controller itself is in pi.c.
  *
  * Status (lab 4.1): tasks 1-4 done; the gains are still the starting values
  * (tuning: task 5).
@@ -32,6 +33,14 @@
  * 1 / (3.5 * KP): about 1.1 s at 0.25. Starting values; tuned in task 5. */
 #define PI_KP 0.25f /* pedal per m/s of error */
 #define PI_KI 0.05f /* pedal per (m/s * s) of accumulated error */
+
+/* Standstill hold. At a target of 0 the speed can't go below 0, so the error
+ * can't correct a leftover integral: PI would leave a few % of throttle or
+ * brake on, depending on how the stop went. Below these, the PI stops and the
+ * brake holds the car instead. */
+#define HOLD_TARGET 0.05f /* [m/s] a set speed below this counts as 0 */
+#define HOLD_SPEED 0.1f  /* [m/s] and the car slower than this: standing still */
+#define HOLD_BRAKE 0.3f  /* brake while holding */
 
 LOG_MODULE_REGISTER(powertrain, LOG_LEVEL_INF);
 
@@ -143,6 +152,7 @@ static void control_thread(void* a, void* b, void* c)
      * second. Starting at true logs the state at boot if an input is missing. */
     bool was_speed_ok = true;
     bool was_set_ok   = true;
+    bool was_holding  = false;
 
     struct pi pi = {.kp = PI_KP, .ki = PI_KI}; /* integral starts at 0 */
 
@@ -191,12 +201,30 @@ static void control_thread(void* a, void* b, void* c)
             was_set_ok = set_ok;
         }
 
+        /* Standstill hold: asked to stand still, and (almost) standing. */
+        const bool holding = speed_ok && target < HOLD_TARGET && v.value < HOLD_SPEED;
+        if (holding != was_holding) {
+            /* Two calls: LOG_* needs a literal format string. */
+            if (holding) {
+                LOG_INF("standstill: holding the brake");
+            } else {
+                LOG_INF("standstill: released");
+            }
+            was_holding = holding;
+        }
+
         struct car_can_drive_cmd cmd;
         if (!speed_ok) {
             /* Can't control without knowing the speed: release the throttle
              * and brake gently. The error means nothing now, so forget it. */
             pi_reset(&pi);
             cmd = (struct car_can_drive_cmd){.throttle = 0.0f, .brake = SAFE_BRAKE};
+        } else if (holding) {
+            /* Nothing to regulate at 0: hold the car with the brake, and let
+             * the PI start from a clean integrator when the driver sets a
+             * speed again. */
+            pi_reset(&pi);
+            cmd = (struct car_can_drive_cmd){.throttle = 0.0f, .brake = HOLD_BRAKE};
         } else {
             /* Time since the last update: one period, or more if we ran late. */
             const float dt = (float)expired * (CAR_CAN_PERIOD_MS_DRIVE_CMD / 1000.0f);
