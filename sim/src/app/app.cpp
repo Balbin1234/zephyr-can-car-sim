@@ -23,6 +23,14 @@ constexpr double kPixelsPerMeter = 20.0; // camera zoom: 64 m x 36 m visible at 
 
 constexpr const char* kCanInterface = "vcan0";
 
+// Cruise-control buttons: one press = 5 km/h, up to 150 km/h.
+constexpr double kSetpointStep = 5.0 / 3.6;   // [m/s]
+constexpr double kMaxSetpoint  = 150.0 / 3.6; // [m/s]
+
+// A CRUISE_SET from another node counts for the plot while it is younger
+// than this (5 missed frames at 10 Hz).
+constexpr double kSetpointTimeout = 0.5; // [s]
+
 // Wall-clock time in seconds, on the same clock as the car's 10 ms loop
 // (steady_clock = CLOCK_MONOTONIC), so the rates on stdout and in the HUD
 // agree with the bus. SDL_GetTicksNS() would use CLOCK_MONOTONIC_RAW, which
@@ -39,11 +47,15 @@ double secondsSince(CarNode::Clock::time_point then)
 
 } // namespace
 
-App::App(bool startInCanMode)
+App::App(const Options& options)
     : window_("Car Sim", kWindowWidth, kWindowHeight), hud_(window_.handle(), window_.glContext()),
-      car_(VehicleParams{}, makeDefaultTrack(), kCanInterface, startInCanMode),
-      trackView_(car_.track()), canMode_(startInCanMode)
+      car_(VehicleParams{}, makeDefaultTrack(), kCanInterface, options.startInCanMode),
+      trackView_(car_.track()), canMode_(options.startInCanMode), hmi_(options.hmi)
 {
+    if (hmi_) {
+        car_.setSetpoint(setpoint_); // CRUISE_SET goes out from now on, 0 m/s at first
+    }
+
     if (!window_.setVsync(true)) {
         capFrameRate_ = true;
         std::cout << "vsync not available: capping at 60 fps\n";
@@ -54,8 +66,9 @@ App::App(bool startInCanMode)
     setViewport(window_.framebufferSize());
 
     std::cout << "drive: Up/W throttle | Down/S brake | Left/A, Right/D steer\n"
-              << "keys:  C keyboard/CAN driving | Esc quit | F11 toggle frame cap | "
-                 "F12 stall physics 1 s (tests the catch-up cap)\n";
+              << "keys:  C keyboard/CAN driving | +/- cruise set speed, 0 zero"
+              << (hmi_ ? "" : " (off: --no-hmi)") << " | Esc quit | F11 toggle frame cap | "
+              << "F12 stall physics 1 s (tests the catch-up cap)\n";
 }
 
 void App::run()
@@ -67,6 +80,13 @@ void App::run()
 
         handleEvents(); // also updates SDL's key state
         const CarNode::Snapshot snapshot = car_.snapshot();
+        history_.add({
+            .time     = snapshot.simTime,
+            .setpoint = activeSetpoint(snapshot).value_or(NAN),
+            .speed    = snapshot.current.speed,
+            .throttle = snapshot.command.throttle,
+            .brake    = snapshot.command.brake,
+        });
         // The keys are sampled once per frame; the car's loop uses that
         // command for every step until the next frame (sample-and-hold).
         car_.setKeyboardCommand(readKeyboardCommand(snapshot.current, car_.params()));
@@ -115,6 +135,19 @@ void App::handleKey(const SDL_KeyboardEvent& key)
         car_.setCanMode(canMode_);
         std::cout << (canMode_ ? "CAN drives\n" : "keyboard drives\n");
         break;
+    case SDLK_EQUALS: // the + key on US/UK layouts without Shift
+    case SDLK_PLUS:
+    case SDLK_KP_PLUS:
+        changeSetpoint(+kSetpointStep);
+        break;
+    case SDLK_MINUS:
+    case SDLK_KP_MINUS:
+        changeSetpoint(-kSetpointStep);
+        break;
+    case SDLK_0:
+    case SDLK_KP_0:
+        changeSetpoint(-setpoint_);
+        break;
     case SDLK_F11: // debug: compare capped vs uncapped timing
         capFrameRate_ = !capFrameRate_;
         std::cout << "frame cap " << (capFrameRate_ ? "on" : "off") << '\n';
@@ -125,6 +158,31 @@ void App::handleKey(const SDL_KeyboardEvent& key)
     default:
         break;
     }
+}
+
+void App::changeSetpoint(double delta)
+{
+    if (!hmi_) {
+        std::cout << "HMI off (--no-hmi): the set speed comes from the bus\n";
+        return;
+    }
+    setpoint_ = std::clamp(setpoint_ + delta, 0.0, kMaxSetpoint);
+    car_.setSetpoint(setpoint_);
+    std::cout << std::format("cruise set speed {:.0f} km/h\n", setpoint_ * 3.6);
+}
+
+// What the ECU is told to hold: our own HMI's value, or a fresh, valid
+// CRUISE_SET from another node.
+std::optional<double> App::activeSetpoint(const CarNode::Snapshot& snapshot) const
+{
+    if (snapshot.hmiSetpoint) {
+        return snapshot.hmiSetpoint;
+    }
+    const BusSetpoint& bus = snapshot.busSetpoint;
+    if (bus.state == FrameState::Valid && bus.age < kSetpointTimeout) {
+        return bus.speed;
+    }
+    return std::nullopt;
 }
 
 void App::setViewport(glm::ivec2 framebufferSize)
@@ -158,6 +216,13 @@ void App::render(const CarNode::Snapshot& snapshot)
         .trackLength   = car_.track().length(),
         .trackWidth    = car_.track().width(),
         .maxSteerAngle = car_.params().maxSteerAngle,
+        .cruise =
+            {
+                .hmi      = hmi_,
+                .setpoint = activeSetpoint(snapshot),
+                .bus      = snapshot.busSetpoint,
+            },
+        .history = &history_,
         .bus =
             {
                 .canMode     = snapshot.canMode,
