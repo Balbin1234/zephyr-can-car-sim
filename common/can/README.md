@@ -21,10 +21,14 @@ invalid input, framing, and that `car.dbc` matches the header).
 | `CHASSIS`   | 0x200 | 4     | 10 ms (100 Hz)  | sim    | `wheel_speed`, `steer_angle`     |
 | `LANE`      | 0x210 | 4     | 20 ms (50 Hz)   | sim    | `lateral_offset`, `heading_error`|
 | `LAP`       | 0x220 | 2     | 100 ms (10 Hz)  | sim    | `distance`                       |
+| `CRUISE_SET`| 0x300 | 2     | 100 ms (10 Hz)  | HMI    | `set_speed`                      |
 
-Commands have the lowest IDs, so they win arbitration. Each ID has one
-sender: a lane-keeping ECU can own `STEER_CMD` while another owns
-`DRIVE_CMD`.
+Commands have the lowest IDs, so they win arbitration; driver inputs have
+the highest, since a set speed can wait a frame. Each ID has one sender: a
+lane-keeping ECU can own `STEER_CMD` while another owns `DRIVE_CMD`. The
+HMI is the sim (the `+`/`-` keys) or, with `car_sim --no-hmi`, a test rig
+such as `scripts/step-test.sh`. It sends `CRUISE_SET` even when nothing
+changes, so a receiver can tell "unchanged" from "lost".
 
 ## Signals
 
@@ -40,6 +44,7 @@ All little-endian, offset 0, unused bytes 0.
 | `LANE.lateral_offset`     | 0–1   | int16  | 0.001 m    | ±32.767 m          | 0x8000         |
 | `LANE.heading_error`      | 2–3   | int16  | 0.0001 rad | ±3.2767 rad        | 0x8000         |
 | `LAP.distance`            | 0–1   | uint16 | 0.1 m      | 0 … 6553.4 m       | 0xFFFF         |
+| `CRUISE_SET.set_speed`    | 0–1   | uint16 | 0.01 m/s   | 0 … 655.34 m/s     | 0xFFFF         |
 
 Angles and offsets are positive to the left (ISO 8855). Throttle and brake
 are fractions, so raw 200 = 100 %; raw 201–254 is out of range and also

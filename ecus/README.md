@@ -21,11 +21,21 @@ Rules of thumb:
 - Target board during development is `native_sim`, which can attach to the
   host's `vcan0` through Zephyr's native Linux CAN driver.
 
-Build (once the Zephyr workspace exists):
+Build and run (after `scripts/zephyr-setup.sh`, see the top-level README):
 
 ```sh
-west build -b native_sim ecus/<name> -d build/<name>
+scripts/ecu-run.sh <name>                                   # build + run
+west build -b native_sim ecus/<name> -d build/<name>        # the same build by hand (venv active)
 ```
 
-The Zephyr tree itself (`zephyr/`, `modules/`, `.west/`) lives **outside**
-this repository, in the surrounding west workspace.
+The Zephyr tree itself (`zephyr/`, `modules/`, `.west/`, `.venv/`) lives
+**outside** this repository, in the surrounding west workspace; `west.yml`
+in the repo root pins its version.
+
+Zephyr looks up `boards/<board>.conf` and `.overlay` files when a build
+directory is first configured: after adding one, build once with
+`--pristine`.
+
+| ECU                        | Job                                         |
+|----------------------------|---------------------------------------------|
+| [powertrain](powertrain/)  | Cruise control: PI speed controller, 50 Hz  |

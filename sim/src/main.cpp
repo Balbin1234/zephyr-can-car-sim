@@ -7,23 +7,27 @@
 #include <iostream>
 #include <string_view>
 
-// Usage: car_sim [--can]
-//   --can   start with the CAN bus driving instead of the keyboard (C toggles)
+// Usage: car_sim [--can] [--no-hmi]
+//   --can      start with the CAN bus driving instead of the keyboard (C toggles)
+//   --no-hmi   don't send CRUISE_SET: another node (e.g. scripts/step-test.sh)
+//              plays the driver's cruise-control buttons
 int main(int argc, char* argv[])
 {
-    bool startInCanMode = false;
+    App::Options options;
     for (int i = 1; i < argc; ++i) {
         const std::string_view arg = argv[i];
         if (arg == "--can") {
-            startInCanMode = true;
+            options.startInCanMode = true;
+        } else if (arg == "--no-hmi") {
+            options.hmi = false;
         } else {
-            std::cerr << "usage: car_sim [--can]\n";
+            std::cerr << "usage: car_sim [--can] [--no-hmi]\n";
             return EXIT_FAILURE;
         }
     }
 
     try {
-        App app(startInCanMode);
+        App app(options);
         app.run();
     } catch (const std::exception& e) {
         std::cerr << "Fatal: " << e.what() << '\n';

@@ -1,0 +1,4 @@
+# Python packages for the tools in scripts/ (installed into the workspace's
+# venv by scripts/zephyr-setup.sh).
+python-can>=4.4     # SocketCAN from Python: the step test plays the driver and records the bus
+matplotlib>=3.8     # the step-response plot

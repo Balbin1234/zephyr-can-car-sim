@@ -13,6 +13,7 @@ From the repo root:
 ```sh
 scripts/run.sh               # build (Debug) if needed, then run
 scripts/run.sh -- --can      # start with the CAN bus driving (C toggles)
+scripts/run.sh -- --can --no-hmi   # same, but don't send CRUISE_SET (for scripts/step-test.sh)
 scripts/run.sh --release     # same with an optimised build
 scripts/build.sh --clean     # wipe build/sim and rebuild from scratch
 scripts/test.sh              # build and run all tests
@@ -46,3 +47,13 @@ timer, which counts on a different clock.
 `can_link`, `vehicle_bus` and `car_node` need `vcan0` (`scripts/vcan-up.sh`)
 and report "Skipped" without it. Don't run them while the sim is running: they use
 the same bus.
+
+## Cruise-control HMI
+
+The sim also plays the driver's cruise-control buttons: `+`/`-` change the
+set speed in 5 km/h steps (`0` resets it), and it goes out as `CRUISE_SET`
+(0x300) every 100 ms from start-up. With `--no-hmi` the sim stays silent and
+shows the set speed another node sends instead (the step test).
+
+The plot in the bottom-right corner shows the last 20 s of set speed, speed,
+throttle and brake (`src/ui/response_history.hpp`, drawn in `src/ui/hud.cpp`).

@@ -31,6 +31,12 @@ void CarNode::setCanMode(bool canMode)
     canMode_ = canMode;
 }
 
+void CarNode::setSetpoint(double speed)
+{
+    const std::lock_guard lock(mutex_);
+    hmiSetpoint_ = speed;
+}
+
 CarNode::Snapshot CarNode::snapshot() const
 {
     const std::lock_guard lock(mutex_);
@@ -41,6 +47,8 @@ CarNode::Snapshot CarNode::snapshot() const
         .onTrack      = sim_.trackPosition(),
         .busCommands  = busCommands_,
         .guarded      = guarded_,
+        .hmiSetpoint  = hmiSetpoint_,
+        .busSetpoint  = busSetpoint_,
         .canMode      = canMode_,
         .simTime      = sim_.time(),
         .steps        = sim_.tickCount(),
@@ -62,15 +70,19 @@ void CarNode::tick(std::uint64_t ticks)
 
     // Decoding locks the link, not us; do it before taking our lock.
     const BusCommands busCommands = bus_.commands();
+    const BusSetpoint busSetpoint = bus_.setpoint();
     const auto steps              = std::min<std::uint64_t>(ticks, kMaxCatchUpSteps);
 
     SensorReadings readings;
+    std::optional<double> hmiSetpoint;
     {
         const std::lock_guard lock(mutex_);
         // The fail-safe always runs, so the HUD can show its verdict in
         // keyboard mode too; it only drives the car in CAN mode.
         guarded_                     = guardBusCommands(busCommands, sim_.current().steerAngle);
         busCommands_                 = busCommands;
+        busSetpoint_                 = busSetpoint;
+        hmiSetpoint                  = hmiSetpoint_;
         const VehicleCommand command = canMode_ ? guarded_.command : keyboardCommand_;
         for (std::uint64_t i = 0; i < steps; ++i) {
             sim_.step(command, kDt);
@@ -90,4 +102,7 @@ void CarNode::tick(std::uint64_t ticks)
     }
     // Sent right after this handler returns, in this same tick.
     bus_.publish(readings);
+    if (hmiSetpoint) {
+        bus_.publishSetpoint(*hmiSetpoint);
+    }
 }

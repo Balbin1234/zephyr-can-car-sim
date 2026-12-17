@@ -198,3 +198,23 @@ int car_can_lap_unpack(struct car_can_lap* msg, const uint8_t* data, uint8_t len
     msg->distance = from_raw(&DIST, get_u16(&data[0]));
     return is_invalid(msg->distance);
 }
+
+/* --- CRUISE_SET 0x300 --------------------------------------------------------- */
+
+int car_can_cruise_set_pack(uint8_t data[8], const struct car_can_cruise_set* msg)
+{
+    int32_t speed;
+    const int invalid = to_raw(&SPEED, msg->set_speed, &speed);
+    memset(data, 0, 8);
+    put_16(&data[0], speed);
+    return invalid;
+}
+
+int car_can_cruise_set_unpack(struct car_can_cruise_set* msg, const uint8_t* data, uint8_t len)
+{
+    if (len < CAR_CAN_DLC_CRUISE_SET) {
+        return -1;
+    }
+    msg->set_speed = from_raw(&SPEED, get_u16(&data[0]));
+    return is_invalid(msg->set_speed);
+}

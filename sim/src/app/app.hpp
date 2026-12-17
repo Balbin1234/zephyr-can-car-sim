@@ -6,8 +6,10 @@
 #include "render/renderer.hpp"
 #include "render/track_view.hpp"
 #include "ui/hud.hpp"
+#include "ui/response_history.hpp"
 
 #include <cstdint>
+#include <optional>
 
 // The application: owns the window and the car, and runs the main loop.
 //
@@ -22,11 +24,19 @@
 // Who drives is switchable with C: the keyboard, or command frames from the
 // bus passed through the fail-safe (core/command_guard.hpp). The sensors go
 // out in both modes.
+//
+// The app is also the driver's cruise-control HMI: +/- change the set speed,
+// which goes out as CRUISE_SET every 100 ms for the powertrain ECU. With
+// Options::hmi off it stays silent and shows the CRUISE_SET another node sends.
 class App {
 public:
-    // startInCanMode: the bus drives from the start (C still toggles).
+    struct Options {
+        bool startInCanMode = false; // the bus drives from the start (C still toggles)
+        bool hmi            = true;  // send CRUISE_SET from the +/- keys
+    };
+
     // Throws std::runtime_error if the window can't be created.
-    explicit App(bool startInCanMode = false);
+    explicit App(const Options& options);
     App(const App&)            = delete;
     App& operator=(const App&) = delete;
 
@@ -39,6 +49,8 @@ private:
     void render(const CarNode::Snapshot& snapshot);
     void paceFrame(double frameStart);
     void recordFrame(double frameStart, const CarNode::Snapshot& snapshot);
+    void changeSetpoint(double delta); // [m/s]
+    std::optional<double> activeSetpoint(const CarNode::Snapshot& snapshot) const;
 
     // Counters for the once-per-second report on stdout.
     struct Stats {
@@ -57,7 +69,10 @@ private:
     Camera2D camera_{};
     CarNode car_;         // physics + CAN, on the bus thread from here on
     TrackView trackView_; // built from car_'s track, so declared after it
-    bool canMode_      = false; // mirrors the car's, for the C key
+    bool canMode_ = false; // mirrors the car's, for the C key
+    const bool hmi_;
+    double setpoint_ = 0.0;        // [m/s] the HMI's set speed
+    ResponseHistory history_{20.0}; // [s] for the HUD's plot
     double canTxRate_  = 0.0;   // [frames/s] over the last second, for the HUD
     double canRxRate_  = 0.0;
     bool running_      = true;

@@ -1,0 +1,30 @@
+# West manifest: this repository is the manifest repository of a west
+# workspace (a "T2" or star topology). Its parent folder is the workspace:
+#
+#   ~/dev/
+#   ├── .west/                 west's own config (created by `west init -l`)
+#   ├── .venv/                 Python venv with west and Zephyr's requirements
+#   ├── zephyr/                Zephyr itself, at the revision below
+#   ├── modules/               the modules allowed below
+#   └── zephyr-can-car-sim/    this repo
+#
+# scripts/zephyr-setup.sh creates all of it. Pinning Zephyr here means every
+# clone (and CI, in M6) builds against exactly the same kernel.
+manifest:
+  remotes:
+    - name: zephyrproject-rtos
+      url-base: https://github.com/zephyrproject-rtos
+
+  projects:
+    - name: zephyr
+      remote: zephyrproject-rtos
+      revision: v4.5.0
+      import:
+        # Zephyr's own manifest lists ~80 modules (vendor HALs, crypto,
+        # filesystems, ...). native_sim needs none of them except the C library.
+        # Add a HAL here when an ECU moves to real hardware.
+        name-allowlist:
+          - picolibc
+
+  self:
+    path: zephyr-can-car-sim

@@ -17,6 +17,14 @@ struct SensorReadings {
     double lapDistance   = 0.0; // [m] along the lap
 };
 
+// The cruise set speed as it arrives on the bus (CRUISE_SET), when another
+// node plays the driver's HMI (e.g. the step test, with car_sim --no-hmi).
+struct BusSetpoint {
+    FrameState state = FrameState::NeverSeen;
+    double age       = 0.0; // [s] since it arrived
+    double speed     = 0.0; // [m/s]
+};
+
 // The simulator's node on the car's CAN bus: the message set from
 // common/can on top of a CanLink.
 //
@@ -24,6 +32,13 @@ struct SensorReadings {
 //              link's thread sends them at their periods (100/50/10 Hz).
 //   commands() unpacks the latest STEER_CMD and DRIVE_CMD and says how old
 //              they are, for the fail-safe in core/command_guard.
+//
+// The sim also plays the driver's HMI (the cruise-control buttons):
+//
+//   publishSetpoint() packs CRUISE_SET, sent every 100 ms from then on.
+//   setpoint()        the latest CRUISE_SET from *another* node. A raw
+//                     socket doesn't receive its own frames, so this only
+//                     shows a different sender.
 //
 // Both run on the caller's thread; the link only copies bytes.
 class VehicleBus {
@@ -35,6 +50,9 @@ public:
 
     void publish(const SensorReadings& readings);
     BusCommands commands() const;
+
+    void publishSetpoint(double speed); // [m/s]
+    BusSetpoint setpoint() const;
 
     // Runs on the bus thread every kTick (see CanLink::setTickHandler).
     void setTickHandler(CanLink::TickHandler handler) { link_.setTickHandler(std::move(handler)); }

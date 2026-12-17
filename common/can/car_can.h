@@ -5,8 +5,9 @@
  * frames for tools (candump decoders, SavvyCAN); README.md has the table.
  *
  * Conventions:
- *   - Classic CAN, 11-bit IDs. Lower ID = higher priority, so the command
- *     frames have the lowest IDs. Each ID has exactly one sender.
+ *   - Classic CAN, 11-bit IDs. Lower ID = higher priority: actuator
+ *     commands (0x1xx) first, then sensors (0x2xx), then driver inputs
+ *     (0x3xx), which can wait a frame. Each ID has exactly one sender.
  *   - Multi-byte signals are little-endian (low byte first), signed ones in
  *     two's complement. Offsets are 0; unused bytes are sent as 0.
  *   - Physical values are float, in SI units (m, m/s, rad) or fractions 0..1.
@@ -33,6 +34,7 @@ extern "C" {
 #define CAR_CAN_ID_CHASSIS 0x200u /* sim -> bus: wheel speed, steer angle  */
 #define CAR_CAN_ID_LANE 0x210u /* sim -> bus: lateral offset, heading   */
 #define CAR_CAN_ID_LAP 0x220u /* sim -> bus: distance along the lap    */
+#define CAR_CAN_ID_CRUISE_SET 0x300u /* HMI -> ECU: cruise set speed     */
 
 /* --- Payload lengths [bytes] ----------------------------------------------- */
 #define CAR_CAN_DLC_STEER_CMD 2u
@@ -40,6 +42,7 @@ extern "C" {
 #define CAR_CAN_DLC_CHASSIS 4u
 #define CAR_CAN_DLC_LANE 4u
 #define CAR_CAN_DLC_LAP 2u
+#define CAR_CAN_DLC_CRUISE_SET 2u
 
 /* --- Send periods [ms] ------------------------------------------------------ */
 #define CAR_CAN_PERIOD_MS_STEER_CMD 20u  /*  50 Hz */
@@ -47,6 +50,7 @@ extern "C" {
 #define CAR_CAN_PERIOD_MS_CHASSIS 10u  /* 100 Hz */
 #define CAR_CAN_PERIOD_MS_LANE 20u  /*  50 Hz */
 #define CAR_CAN_PERIOD_MS_LAP 100u /*  10 Hz */
+#define CAR_CAN_PERIOD_MS_CRUISE_SET 100u /*  10 Hz */
 
 /* --- Messages: physical values, NAN = invalid ------------------------------- */
 
@@ -80,6 +84,13 @@ struct car_can_lap {
     float distance; /* [m] along the centre line from the start line */
 };
 
+/* 0x300. bytes 0-1: uint16, 0.01 m/s, 0..655.34, invalid 0xFFFF
+ * The driver's HMI (the sim, or the step test) sends it periodically even
+ * when it doesn't change, so a receiver can tell "unchanged" from "lost". */
+struct car_can_cruise_set {
+    float set_speed; /* [m/s] the speed the driver asks for */
+};
+
 /*
  * pack:   writes all 8 bytes of `data` (bytes past the DLC are 0). Returns how
  *         many signals were sent as the invalid marker: 0 = all valid.
@@ -101,6 +112,9 @@ int car_can_lane_unpack(struct car_can_lane* msg, const uint8_t* data, uint8_t l
 
 int car_can_lap_pack(uint8_t data[8], const struct car_can_lap* msg);
 int car_can_lap_unpack(struct car_can_lap* msg, const uint8_t* data, uint8_t len);
+
+int car_can_cruise_set_pack(uint8_t data[8], const struct car_can_cruise_set* msg);
+int car_can_cruise_set_unpack(struct car_can_cruise_set* msg, const uint8_t* data, uint8_t len);
 
 #ifdef __cplusplus
 }

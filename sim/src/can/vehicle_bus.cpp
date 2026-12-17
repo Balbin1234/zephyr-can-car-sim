@@ -20,8 +20,9 @@ CanLink::Config makeConfig(const std::string& interface)
         .tick           = kTick,
         .periodicFrames = {{CAR_CAN_ID_CHASSIS, ticks(CAR_CAN_PERIOD_MS_CHASSIS)},
                            {CAR_CAN_ID_LANE, ticks(CAR_CAN_PERIOD_MS_LANE)},
-                           {CAR_CAN_ID_LAP, ticks(CAR_CAN_PERIOD_MS_LAP)}},
-        .receiveIds     = {CAR_CAN_ID_STEER_CMD, CAR_CAN_ID_DRIVE_CMD},
+                           {CAR_CAN_ID_LAP, ticks(CAR_CAN_PERIOD_MS_LAP)},
+                           {CAR_CAN_ID_CRUISE_SET, ticks(CAR_CAN_PERIOD_MS_CRUISE_SET)}},
+        .receiveIds     = {CAR_CAN_ID_STEER_CMD, CAR_CAN_ID_DRIVE_CMD, CAR_CAN_ID_CRUISE_SET},
     };
 }
 
@@ -89,6 +90,26 @@ BusCommands VehicleBus::commands() const
         out.drive.age      = secondsSince(drive->at, now);
         out.drive.throttle = msg.throttle;
         out.drive.brake    = msg.brake;
+    }
+    return out;
+}
+
+void VehicleBus::publishSetpoint(double speed)
+{
+    can_frame frame = emptyFrame(CAR_CAN_ID_CRUISE_SET, CAR_CAN_DLC_CRUISE_SET);
+    const car_can_cruise_set msg{.set_speed = static_cast<float>(speed)};
+    car_can_cruise_set_pack(frame.data, &msg);
+    link_.setPeriodicPayload(frame);
+}
+
+BusSetpoint VehicleBus::setpoint() const
+{
+    BusSetpoint out;
+    if (const auto set = link_.latest(CAR_CAN_ID_CRUISE_SET)) {
+        car_can_cruise_set msg{};
+        out.state = stateOf(car_can_cruise_set_unpack(&msg, set->frame.data, set->frame.len));
+        out.age   = secondsSince(set->at, CanLink::Clock::now());
+        out.speed = msg.set_speed;
     }
     return out;
 }

@@ -8,6 +8,7 @@
 #include <chrono>
 #include <cstdint>
 #include <mutex>
+#include <optional>
 #include <string>
 
 // The simulated car as a node on the CAN bus, run the way a
@@ -42,6 +43,8 @@ public:
         TrackPosition onTrack{};    // of current
         BusCommands busCommands{};  // the latest command frames, decoded
         GuardedCommand guarded{};   // the fail-safe's verdict on them
+        std::optional<double> hmiSetpoint; // [m/s] what our HMI sends; nullopt: it's silent
+        BusSetpoint busSetpoint{};  // CRUISE_SET from another node, if any
         bool canMode{false};
         double simTime{0.0};             // [s] simulated since start
         std::uint64_t steps{0};          // taken since start
@@ -58,6 +61,10 @@ public:
     // Used in keyboard mode by every step until the next call (sample-and-hold).
     void setKeyboardCommand(const VehicleCommand& command);
     void setCanMode(bool canMode);
+
+    // The driver's HMI: the cruise set speed [m/s] to send as CRUISE_SET.
+    // Silent until the first call; from then on it goes out every 100 ms.
+    void setSetpoint(double speed);
 
     Snapshot snapshot() const;
 
@@ -85,6 +92,8 @@ private:
     bool canMode_ = false;
     BusCommands busCommands_{};
     GuardedCommand guarded_{};
+    std::optional<double> hmiSetpoint_;
+    BusSetpoint busSetpoint_{};
     std::uint64_t skippedSteps_ = 0;
     Clock::time_point steppedAt_;
 

@@ -1,7 +1,8 @@
 // Checks for the sim's CAN node (can/vehicle_bus.cpp) on a real vcan0, with
 // a second socket playing the ECU: sensor frames go out with the right IDs,
 // lengths, rates and values; command frames come back as BusCommands, and
-// invalid or short ones are flagged.
+// invalid or short ones are flagged. The cruise set speed (CRUISE_SET) goes
+// out at 10 Hz once set, and one from another node is decoded.
 //
 // Needs vcan0 (scripts/vcan-up.sh); reports SKIP (exit 77) without it.
 // Don't run the simulator at the same time: it sends the same IDs.
@@ -150,6 +151,47 @@ void commandsComeBack()
                       g.command.brake, g.command.steerAngle));
 }
 
+void setpointGoesOutAndComesIn()
+{
+    CanSocket ecu(kInterface);
+    const canid_t ids[] = {CAR_CAN_ID_CRUISE_SET};
+    ecu.setReceiveFilter(ids);
+
+    VehicleBus bus(kInterface);
+    std::this_thread::sleep_for(150ms);
+    bool silent = true;
+    while (ecu.receive()) {
+        silent = false;
+    }
+    check(silent, "no CRUISE_SET before the first publishSetpoint()", "silent");
+
+    bus.publishSetpoint(25.0); // raw 2500 = 0x09C4
+    int count = 0;
+    can_frame last{};
+    const auto end = std::chrono::steady_clock::now() + 1000ms;
+    while (std::chrono::steady_clock::now() < end) {
+        while (const auto r = ecu.receive()) {
+            ++count;
+            last = r->frame;
+        }
+        std::this_thread::sleep_for(1ms);
+    }
+    check(std::abs(count - 10) <= 1 && last.len == CAR_CAN_DLC_CRUISE_SET && last.data[0] == 0xC4 &&
+              last.data[1] == 0x09,
+          "CRUISE_SET 25 m/s goes out at 10 Hz as C4 09",
+          std::format("{} frames in 1 s, {} bytes {:02X} {:02X}", count, last.len, last.data[0],
+                      last.data[1]));
+
+    // Another node's CRUISE_SET (the link doesn't receive its own frames).
+    ecu.send(frameOf(CAR_CAN_ID_CRUISE_SET, {0xE8, 0x03})); // 10.00 m/s
+    std::this_thread::sleep_for(20ms);
+    const BusSetpoint s = bus.setpoint();
+    check(s.state == FrameState::Valid && near(s.speed, 10.0, 1e-6) && s.age < 0.05,
+          "a CRUISE_SET from another node decodes with its age",
+          std::format("state {}, {:.2f} m/s, age {:.1f} ms", static_cast<int>(s.state), s.speed,
+                      s.age * 1000));
+}
+
 } // namespace
 
 int main()
@@ -161,5 +203,6 @@ int main()
     nothingReceivedYet();
     sensorsGoOutAtTheirRates();
     commandsComeBack();
+    setpointGoesOutAndComesIn();
     return test::report();
 }

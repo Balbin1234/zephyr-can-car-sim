@@ -10,6 +10,7 @@
 #include <filesystem>
 #include <numbers>
 #include <stdexcept>
+#include <vector>
 
 namespace {
 
@@ -26,6 +27,13 @@ constexpr ImU32 kCentreColor  = IM_COL32(150, 150, 150, 255);
 constexpr ImVec4 kThrottleColor{0.30f, 0.75f, 0.35f, 1.0f};
 constexpr ImVec4 kBrakeColor{0.90f, 0.30f, 0.25f, 1.0f};
 constexpr ImVec4 kCanColor{0.40f, 0.75f, 1.00f, 1.0f};
+constexpr ImU32 kSetpointColor = IM_COL32(255, 255, 255, 230);
+constexpr ImU32 kGridColor     = IM_COL32(255, 255, 255, 40);
+
+constexpr float kPlotWidth       = 520.0f; // [px]
+constexpr float kSpeedPlotHeight = 150.0f;
+constexpr float kPedalPlotHeight = 60.0f;
+constexpr float kAxisWidth       = 34.0f; // [px] room for the y labels
 
 double degrees(double radians)
 {
@@ -135,6 +143,173 @@ void commandLine(const char* name, FrameState state, double age, bool ok)
         }
         break;
     }
+}
+
+// The set speed: ours (+/- keys) or the one another node sends.
+void cruiseSection(const HudCruise& c)
+{
+    ImGui::TextUnformatted("Set");
+    ImGui::SameLine(kLabelWidth * 0.6f);
+    if (c.setpoint) {
+        ImGui::Text("%3.0f km/h", *c.setpoint * 3.6);
+        ImGui::SameLine();
+        ImGui::TextColored(kDimText, "%.1f m/s", *c.setpoint);
+    } else {
+        ImGui::TextColored(kDimText, "--");
+    }
+
+    if (c.hmi) {
+        ImGui::TextColored(kDimText, "[+/-] change, [0] zero");
+        // CRUISE_SET must have one sender; a second one would fight ours.
+        if (c.bus.state != FrameState::NeverSeen && c.bus.age < 1.0) {
+            ImGui::TextColored(kWarnText, "another node sends CRUISE_SET too");
+        }
+        return;
+    }
+    switch (c.bus.state) {
+    case FrameState::NeverSeen:
+        ImGui::TextColored(kDimText, "--no-hmi: no CRUISE_SET yet");
+        break;
+    case FrameState::Invalid:
+        ImGui::TextColored(kWarnText, "CRUISE_SET invalid");
+        break;
+    case FrameState::Valid:
+        if (c.setpoint) {
+            ImGui::TextColored(kCanColor, "from the bus, %.0f ms ago", c.bus.age * 1000.0);
+        } else {
+            ImGui::TextColored(kWarnText, "CRUISE_SET stale (%.1f s)", c.bus.age);
+        }
+        break;
+    }
+}
+
+// A y-axis step that gives 3 to 6 grid lines between 0 and top.
+double niceStep(double top)
+{
+    for (double step : {5.0, 10.0, 20.0, 25.0, 50.0}) {
+        if (top / step <= 6.0) {
+            return step;
+        }
+    }
+    return 100.0;
+}
+
+// One pane of the response plot: a canvas with a y axis from 0 to yMax,
+// labelled every yStep, and vertical lines every 5 s. series() is called
+// once per line with a callback that maps a sample to its value (NAN = gap).
+struct Pane {
+    ImVec2 min, max; // the plotting area, right of the labels
+    double tStart, tEnd, yMax;
+
+    ImVec2 at(double t, double y) const
+    {
+        const auto fx = static_cast<float>((t - tStart) / (tEnd - tStart));
+        const auto fy = static_cast<float>(std::clamp(y / yMax, 0.0, 1.0));
+        return {min.x + fx * (max.x - min.x), max.y - fy * (max.y - min.y)};
+    }
+};
+
+Pane beginPane(float height, double tStart, double tEnd, double yMax, double yStep,
+               const char* unit, double labelScale)
+{
+    // Half a line of room above and below, so the top and bottom labels fit.
+    const ImVec2 origin = ImGui::GetCursorScreenPos();
+    const float pad     = 0.5f * ImGui::GetFontSize();
+    ImGui::Dummy({kPlotWidth, height + 2.0f * pad});
+    const Pane pane{{origin.x + kAxisWidth, origin.y + pad},
+                    {origin.x + kPlotWidth, origin.y + pad + height},
+                    tStart,
+                    tEnd,
+                    yMax};
+
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    draw->AddRectFilled(pane.min, pane.max, ImGui::GetColorU32(ImGuiCol_FrameBg));
+    char label[16];
+    for (double y = 0.0; y <= yMax + 1e-9; y += yStep) {
+        const ImVec2 p = pane.at(tStart, y);
+        draw->AddLine({pane.min.x, p.y}, {pane.max.x, p.y}, kGridColor);
+        std::snprintf(label, sizeof label, "%.0f", y * labelScale);
+        const float w = ImGui::CalcTextSize(label).x;
+        draw->AddText({pane.min.x - w - 4.0f, p.y - pad}, ImGui::GetColorU32(kDimText), label);
+    }
+    draw->AddText({pane.min.x + 4.0f, pane.min.y + 2.0f}, ImGui::GetColorU32(kDimText), unit);
+    // Every 5 s, counted back from now so the lines scroll with the data.
+    for (double t = tEnd; t >= tStart; t -= 5.0) {
+        const float x = pane.at(t, 0.0).x;
+        draw->AddLine({x, pane.min.y}, {x, pane.max.y}, kGridColor);
+    }
+    return pane;
+}
+
+template <typename Value>
+void line(const Pane& pane, const ResponseHistory& h, Value value, ImU32 color, float thickness)
+{
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    draw->PushClipRect(pane.min, pane.max, true);
+    std::vector<ImVec2> points;
+    auto flush = [&] {
+        if (points.size() > 1) {
+            draw->AddPolyline(points.data(), static_cast<int>(points.size()), color,
+                              ImDrawFlags_None, thickness);
+        }
+        points.clear();
+    };
+    for (const ResponseHistory::Sample& s : h.samples()) {
+        const double y = value(s);
+        if (std::isnan(y)) {
+            flush(); // no setpoint here: leave a gap
+        } else {
+            points.push_back(pane.at(s.time, y));
+        }
+    }
+    flush();
+    draw->PopClipRect();
+}
+
+void legendItem(const char* label, ImU32 color)
+{
+    const ImVec2 p = ImGui::GetCursorScreenPos();
+    const float h  = ImGui::GetFontSize();
+    ImGui::GetWindowDrawList()->AddRectFilled({p.x, p.y + 0.3f * h}, {p.x + 14.0f, p.y + 0.7f * h},
+                                              color);
+    ImGui::Dummy({18.0f, h});
+    ImGui::SameLine(0.0f, 0.0f);
+    ImGui::TextUnformatted(label);
+    ImGui::SameLine(0.0f, 14.0f);
+}
+
+// Set speed and speed on top (km/h), throttle and brake below (%), over the
+// history's window; the newest sample is at the right edge.
+void responsePlot(const ResponseHistory& h)
+{
+    const auto& samples = h.samples();
+    const double tEnd   = samples.empty() ? 0.0 : samples.back().time;
+    const double tStart = tEnd - h.window();
+
+    double top = 0.0; // [m/s]
+    for (const auto& s : samples) {
+        top = std::max({top, s.speed, std::isnan(s.setpoint) ? 0.0 : s.setpoint});
+    }
+    const double stepKmh = niceStep(std::max(top * 3.6 * 1.1, 20.0));
+    const double yMax    = std::ceil(std::max(top * 3.6 * 1.1, 20.0) / stepKmh) * stepKmh / 3.6;
+
+    legendItem("set", kSetpointColor);
+    legendItem("speed", kSteerColor);
+    legendItem("throttle", ImGui::ColorConvertFloat4ToU32(kThrottleColor));
+    legendItem("brake", ImGui::ColorConvertFloat4ToU32(kBrakeColor));
+    ImGui::TextColored(kDimText, "last %.0f s", h.window());
+
+    const Pane speed = beginPane(kSpeedPlotHeight, tStart, tEnd, yMax, stepKmh / 3.6, "km/h", 3.6);
+    line(speed, h, [](const auto& s) { return s.setpoint; }, kSetpointColor, 1.5f);
+    line(speed, h, [](const auto& s) { return s.speed; }, kSteerColor, 2.0f);
+
+    const Pane pedals = beginPane(kPedalPlotHeight, tStart, tEnd, 1.0, 0.5, "%", 100.0);
+    line(
+        pedals, h, [](const auto& s) { return s.throttle; },
+        ImGui::ColorConvertFloat4ToU32(kThrottleColor), 1.5f);
+    line(
+        pedals, h, [](const auto& s) { return s.brake; },
+        ImGui::ColorConvertFloat4ToU32(kBrakeColor), 1.5f);
 }
 
 void busSection(const HudBus& bus)
@@ -251,6 +426,7 @@ void Hud::draw(const HudData& d)
     ImGui::Text("km/h");
     ImGui::TextColored(kDimText, "%.1f m/s", d.car.speed);
     ImGui::EndGroup();
+    cruiseSection(d.cruise);
 
     ImGui::Separator();
     char actual[32];
@@ -272,6 +448,16 @@ void Hud::draw(const HudData& d)
     busSection(d.bus);
 
     ImGui::End();
+
+    if (d.history != nullptr) {
+        const ImVec2 display = ImGui::GetIO().DisplaySize;
+        ImGui::SetNextWindowPos({display.x - kMargin, display.y - kMargin}, ImGuiCond_Always,
+                                {1.0f, 1.0f}); // bottom-right, clear of the panel
+        ImGui::SetNextWindowBgAlpha(0.65f);
+        ImGui::Begin("Response", nullptr, kFlags);
+        responsePlot(*d.history);
+        ImGui::End();
+    }
     ImGui::Render();
     ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
 }

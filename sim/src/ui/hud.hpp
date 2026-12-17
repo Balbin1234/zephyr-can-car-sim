@@ -1,11 +1,14 @@
 #pragma once
 
+#include "can/vehicle_bus.hpp"
 #include "core/command_guard.hpp"
 #include "core/track.hpp"
 #include "core/vehicle.hpp"
+#include "ui/response_history.hpp"
 
 #include <SDL3/SDL.h>
 
+#include <optional>
 #include <string>
 
 // The CAN side of the HUD: who drives, the link's health, and the command frames.
@@ -21,6 +24,13 @@ struct HudBus {
     bool driveOk = false;
 };
 
+// Cruise control as the driver sees it.
+struct HudCruise {
+    bool hmi = true;                // true: we send CRUISE_SET (+/- keys)
+    std::optional<double> setpoint; // [m/s] what the ECU is told to hold, if anything
+    BusSetpoint bus;                // CRUISE_SET from another node
+};
+
 // Everything the HUD shows for one frame. A plain struct, so the HUD doesn't
 // care where the numbers come from.
 struct HudData {
@@ -31,12 +41,16 @@ struct HudData {
     double trackLength   = 0; // [m]
     double trackWidth    = 0; // [m]
     double maxSteerAngle = 0; // [rad] full lock, the steering bar's scale
+    HudCruise cruise;
+    const ResponseHistory* history = nullptr; // for the response plot; null: no plot
     HudBus bus;
 };
 
 // The heads-up display: a small panel in the top-left corner with who drives
-// (keyboard or CAN), speed, steering (actual vs requested), throttle/brake,
-// the track position and the CAN bus status.
+// (keyboard or CAN), speed, the cruise set speed, steering (actual vs
+// requested), throttle/brake, the track position and the CAN bus status;
+// and a plot in the bottom-right corner of the speed loop over the last 20 s
+// (set speed and speed, throttle and brake), for tuning the ECU.
 //
 // Drawn with Dear ImGui, an "immediate mode" UI library: every frame the code
 // simply describes what to show, and ImGui turns that into triangles. There
