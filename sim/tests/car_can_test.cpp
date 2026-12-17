@@ -1,7 +1,8 @@
 // Checks for the CAN message set in common/can (car_can.h / car_can.c) and
 // its DBC file. They test the contract, not the implementation:
 //
-//   - IDs, lengths and periods are the agreed ones, commands outrank sensors
+//   - IDs, lengths and periods are the agreed ones; commands outrank sensors,
+//     sensors outrank driver inputs
 //   - exact bytes for known values: little-endian, two's complement
 //   - every signal survives pack -> unpack within half a scaling step
 //   - limits: the last valid raw value works, one step beyond is "invalid";
@@ -113,6 +114,13 @@ const Frame<car_can_lap> kLap{"LAP",
                               CAR_CAN_DLC_LAP,
                               {SIGNAL(car_can_lap, distance, 0.1f, 0.0f, 6553.4f)}};
 
+const Frame<car_can_cruise_set> kCruiseSet{
+    "CRUISE_SET",
+    car_can_cruise_set_pack,
+    car_can_cruise_set_unpack,
+    CAR_CAN_DLC_CRUISE_SET,
+    {SIGNAL(car_can_cruise_set, set_speed, 0.01f, 0.0f, 655.34f)}};
+
 // A message with every signal at a harmless valid value (the middle of its range).
 template <typename Msg> Msg midMessage(const Frame<Msg>& f)
 {
@@ -141,6 +149,8 @@ void idsLengthsAndPeriods()
          10},
         {"LANE", CAR_CAN_ID_LANE, CAR_CAN_DLC_LANE, CAR_CAN_PERIOD_MS_LANE, 0x210, 4, 20},
         {"LAP", CAR_CAN_ID_LAP, CAR_CAN_DLC_LAP, CAR_CAN_PERIOD_MS_LAP, 0x220, 2, 100},
+        {"CRUISE_SET", CAR_CAN_ID_CRUISE_SET, CAR_CAN_DLC_CRUISE_SET, CAR_CAN_PERIOD_MS_CRUISE_SET,
+         0x300, 2, 100},
     };
     for (const Row& r : rows) {
         check(r.id == r.expectedId && r.dlc == r.expectedDlc && r.period == r.expectedPeriod,
@@ -151,10 +161,12 @@ void idsLengthsAndPeriods()
     // Lower ID wins arbitration, so the commands must have the lowest IDs.
     const unsigned highestCommand = std::max(CAR_CAN_ID_STEER_CMD, CAR_CAN_ID_DRIVE_CMD);
     const unsigned lowestSensor   = std::min({CAR_CAN_ID_CHASSIS, CAR_CAN_ID_LANE, CAR_CAN_ID_LAP});
-    check(highestCommand < lowestSensor && lowestSensor <= 0x7FF,
-          "commands outrank sensors, all IDs are 11-bit",
-          std::format("highest command 0x{:03X} < lowest sensor 0x{:03X}", highestCommand,
-                      lowestSensor));
+    const unsigned highestSensor  = std::max({CAR_CAN_ID_CHASSIS, CAR_CAN_ID_LANE, CAR_CAN_ID_LAP});
+    const unsigned lowestInput    = CAR_CAN_ID_CRUISE_SET;
+    check(highestCommand < lowestSensor && highestSensor < lowestInput && lowestInput <= 0x7FF,
+          "commands outrank sensors, sensors outrank driver inputs, all IDs are 11-bit",
+          std::format("commands up to 0x{:03X} < sensors 0x{:03X}..0x{:03X} < inputs from 0x{:03X}",
+                      highestCommand, lowestSensor, highestSensor, lowestInput));
 }
 
 // Known values -> exact bytes. Little-endian: low byte first. Negative
@@ -186,6 +198,10 @@ void exactBytes()
     car_can_drive_cmd drive{.throttle = 0.5f, .brake = 1.0f};
     expect("DRIVE_CMD 50 %, 100 % -> 64 C8", d, car_can_drive_cmd_pack(d, &drive),
            {0x64, 0xC8, 0, 0, 0, 0, 0, 0});
+
+    car_can_cruise_set cruise{.set_speed = 25.0f};
+    expect("CRUISE_SET 25 m/s -> C4 09", d, car_can_cruise_set_pack(d, &cruise),
+           {0xC4, 0x09, 0, 0, 0, 0, 0, 0});
 
     // And the other direction.
     const std::uint8_t in[8] = {0xFE, 0xFF, 0x01, 0x80, 0, 0, 0, 0};
@@ -420,6 +436,8 @@ void dbcMatchesTheHeader()
         {"LANE", CAR_CAN_ID_LANE, CAR_CAN_DLC_LANE, "SIM", "lateral_offset", 0, 16, true, 0.001},
         {"LANE", CAR_CAN_ID_LANE, CAR_CAN_DLC_LANE, "SIM", "heading_error", 16, 16, true, 0.0001},
         {"LAP", CAR_CAN_ID_LAP, CAR_CAN_DLC_LAP, "SIM", "distance", 0, 16, false, 0.1},
+        {"CRUISE_SET", CAR_CAN_ID_CRUISE_SET, CAR_CAN_DLC_CRUISE_SET, "HMI", "set_speed", 0, 16,
+         false, 0.01},
     };
     for (const Expected& e : rows) {
         const auto f = dbc.find(e.frame);
@@ -463,6 +481,7 @@ int main()
     frameChecks(kChassis);
     frameChecks(kLane);
     frameChecks(kLap);
+    frameChecks(kCruiseSet);
     outOfRangeRawDecodesInvalid();
     signalsAreIndependent();
     dbcMatchesTheHeader();
