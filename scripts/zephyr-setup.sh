@@ -83,5 +83,6 @@ if [[ "$sdk" == true ]]; then
 fi
 
 step "Done"
-echo "Zephyr $(git -C "$topdir/zephyr" describe --tags) in $topdir/zephyr"
+# west list, not git describe: the shallow clone has no tags to describe.
+echo "Zephyr $(west list zephyr -f "{revision}") in $topdir/zephyr"
 echo "Build the ECU with: scripts/ecu-build.sh powertrain"

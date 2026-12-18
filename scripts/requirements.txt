@@ -2,3 +2,4 @@
 # venv by scripts/zephyr-setup.sh).
 python-can>=4.4     # SocketCAN from Python: the step test plays the driver and records the bus
 matplotlib>=3.8     # the step-response plot
+Pillow>=10.1        # GIFs from recorded frames (scripts/make_gif.py); matplotlib needs it too

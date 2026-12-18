@@ -18,5 +18,6 @@ Small helper scripts for development and CI. Conventions:
 | `up.sh`                   | The whole car in one terminal: creates `vcan0` if missing, builds, runs the sim (CAN mode) and every ECU with `[name]`-tagged output; Ctrl+C stops all (`--only <ecus>`, `--headless`, `--no-build`, `--build-only`, `-- <car_sim args>`) |
 | `step-test.sh`            | Cruise-control step test: sends a set-speed profile, records the bus, prints rise time, overshoot, settling and steady error, writes CSV + PNG to `build/step-test/` (`--self-test`, `--help`) |
 | `lap-check.sh`            | Lane-keeping check: starts the headless car and the ECUs, drives laps at set speeds, scores the lane error per lap, writes CSV + PNG to `build/lap-check/`; exit 0 = PASS (`--speeds`, `--laps`, `--attach`, `--self-test`, `--help`) |
+| `record-gif.sh`           | Record the README GIF: runs the car and ECUs with `car_sim --cruise --record`, then `make_gif.py` turns the frames into `docs/media/demo.gif` (`--speed`, `--at`, `--for`, `--fps`, `--width`, `--out`) |
 | `format.sh`               | Run clang-format on all tracked C/C++ files (`--check` for CI) |
 | `setup-github-labels.sh`  | Create the issue labels used for planning (needs `gh`) |

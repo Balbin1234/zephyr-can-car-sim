@@ -30,10 +30,19 @@
 // Options::hmi off it stays silent and shows the CRUISE_SET another node sends.
 class App {
 public:
+    // --record: save frames to build/record/ for a while, then quit.
+    struct Recording {
+        double at       = 0.0;  // [s] after start, the first frame
+        double duration = 0.0;  // [s]
+        double fps      = 15.0; // frames saved per second (at most the render rate)
+    };
+
     struct Options {
         bool startInCanMode = false; // the bus drives from the start (C still toggles)
         bool hmi            = true;  // send CRUISE_SET from the +/- keys
+        double cruise       = 0.0;   // [m/s] the HMI's set speed at start
         std::optional<double> screenshotAt; // [s] after start, save one (F10 does it any time)
+        std::optional<Recording> record;
         std::optional<CarNode::LaneFault> laneFault; // LANE invalid for a while, to test fail-safes
     };
 
@@ -51,6 +60,7 @@ private:
     void render(const CarNode::Snapshot& snapshot);
     void paceFrame(double frameStart);
     void saveScreenshot();
+    void captureFrame(); // --record
     void recordFrame(double frameStart, const CarNode::Snapshot& snapshot);
     void changeSetpoint(double delta); // [m/s]
     std::optional<double> activeSetpoint(const CarNode::Snapshot& snapshot) const;
@@ -82,5 +92,8 @@ private:
     bool capFrameRate_        = false; // true when vsync is unavailable
     bool screenshotRequested_ = false; // F10: save the next frame
     std::optional<double> screenshotAt_; // [s] after start, from --screenshot
+    std::optional<Recording> record_; // from --record; cleared when done
+    int recordSlot_   = 0; // index of the next 1/fps slot to save
+    int recordFrames_ = 0; // frames saved so far
     Stats stats_{};
 };

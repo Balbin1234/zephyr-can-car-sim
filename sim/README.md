@@ -16,6 +16,9 @@ scripts/run.sh -- --can      # start with the CAN bus driving (C toggles)
 scripts/run.sh -- --can --no-hmi   # same, but don't send CRUISE_SET (for scripts/step-test.sh)
 scripts/run.sh -- --headless # no window: the car on the bus only (for scripts/lap-check.sh, CI)
 scripts/run.sh -- --screenshot 20  # save a PNG of the window after 20 s (F10: any time) to build/screenshots/
+scripts/run.sh -- --can --cruise 50  # start with the set speed at 50 km/h instead of 0
+scripts/run.sh -- --record 8,12      # save 15 frames/s from 8 s to 20 s to build/record/, then quit
+                                     # (scripts/record-gif.sh makes the README's GIF this way)
 scripts/run.sh --release     # same with an optimised build
 scripts/build.sh --clean     # wipe build/sim and rebuild from scratch
 scripts/test.sh              # build and run all tests
