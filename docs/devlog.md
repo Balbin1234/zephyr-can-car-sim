@@ -63,6 +63,45 @@ Template:
   - I wrote the firmware following a lab. Claude wrote the receive
     callbacks, finished the fail-safe's command selection, fixed my
     anti-windup and added the standstill hold.
+- Merged M4 (#12).
+- **M5: a second ECU steers the car.** `ecus/steering` follows the centre
+  of the right-hand lane at 50 Hz, and with powertrain holding the speed
+  the car now drives itself.
+- I made the design calls: PD with curvature feedforward, the right lane's
+  centre (−1.75 m) as the target, the repo as a Zephyr module, one
+  launcher terminal, and a headless lap check. Claude wrote the plumbing.
+  This week I also handed it the ECU tasks themselves (shared helpers,
+  inputs, loop, controller, fail-safe and tuning), then reviewed and
+  tested them.
+- **Shared ECU code.** The repo is now a Zephyr module: west finds the
+  manifest repo as one, so `CONFIG_CAR_ECU=y` in `prj.conf` pulls in
+  `common/can` and `common/ecu`. The helpers are inputs that keep the
+  last decoded frame with its age, CAN setup, sending, and a fixed-rate
+  loop that returns `dt`. Powertrain moved onto them: −105/+63 lines, and
+  the step test matches the old binary to within 10 ms.
+- **Protocol.** LANE grew from 4 to 6 bytes with the road's curvature
+  (int16, 1e-5 1/m). It was appended, not inserted, so an old 4-byte
+  reader still works. The sim computes curvature as the heading change
+  over a 2 m window of the track spline.
+- **Tooling.**
+  - `scripts/up.sh` starts vcan0, the car and every ECU in one terminal,
+    with tagged logs; Ctrl+C or any process dying stops them all.
+  - `car_sim --headless` runs the car without a window.
+  - `scripts/lap-check.sh` drives laps at chosen speeds and scores lane
+    error per lap.
+  - The HUD plots lane error, steering and lap stats.
+  - `--lane-fault <at>,<for>` blinds the lane camera to test the
+    fail-safe.
+- **The controller:**
+  `δ = atan(L·κ_lane) − kp·(offset + 1.75) − kd·heading_error`, clamped to
+  ±0.55 rad and rate-limited to 1 rad/s.
+- **Fail-safe.** Steering is engaged, bridging (holds the last request for
+  up to 300 ms) or disengaged (sends "no command"). It re-engages only
+  after 500 ms of good LANE. Powertrain watches STEER_CMD once it has seen
+  steering active: "no command" or silence means nobody steers, so it
+  stops the car, and it resumes when steering is back. Tested at
+  43 km/h: a 0.2 s fault is bridged, and a 2 s fault stops the car, which
+  then drives on.
 
 **Tuning the cruise control**
 
@@ -96,6 +135,24 @@ What each run showed:
 The 0 → 72 rise time was about 5 s in every run. Full throttle gives
 3.5 m/s², and no gain can beat that: on a big step the car is at its
 limit, and the gains only shape the last few km/h.
+
+**Tuning the lane keeping**
+
+With feedforward the PD has almost nothing to do: every gain gives a few
+cm. So I tuned without feedforward (`PD_FEEDFORWARD=0`), a stand-in for a
+poor curvature estimate, keeping ζ = 1. Worst lane error, one lap each:
+
+| kp  | 43 km/h | 72 km/h | 90 km/h | 115 km/h |
+|-----|---------|---------|---------|----------|
+| 0.1 | 1.20 m  | 1.19 m  |         |          |
+| 0.2 | 0.67 m  | 0.67 m  |         |          |
+| 0.4 | 0.38 m  | 0.37 m  | 0.36 m  | 0.37 m   |
+| 0.8 | 0.21 m  | 0.20 m  | **unstable** |     |
+| 1.6 | 0.11 m  | **unstable** |    |          |
+
+kp 0.4, kd 2.04 it is. With feedforward that gives a worst lane error of
+0.01–0.05 m at 29–90 km/h, about half the RMS of the first guess
+(kp 0.1, kd 1.0).
 
 **Learned**
 - Near a steady speed the car is a first-order system, dv/dt ≈ 3.5·u
@@ -151,6 +208,37 @@ limit, and the gains only shape the last few km/h.
 - A stepped `CLOCK_REALTIME` shows up as a 2 s "gap" in `candump`
   timestamps, and it ended a `bash` timing loop early. The frames
   themselves were fine.
+- With the heading error as the D term, the kinematic model gives
+  `e'' + (v·kd/L)·e' + (v²·kp/L)·e = 0`. So **ζ = kd / (2√(kp·L)) does
+  not depend on speed**, because heading error is e'/v. Only the speed
+  of the response grows: ωn = v·√(kp/L).
+- The same thing seen in metres: without feedforward the car lags to the
+  outside of a bend by about `L·κ/kp`. Doubling kp halved the error, and
+  the error was the same at every speed. The car's behaviour is set by
+  the road, not by the clock.
+- **The limit is bandwidth.** The loop stayed stable up to ωn ≈ 12.5 rad/s
+  and went unstable at 14–16 rad/s. There, the 20 ms period, the LANE
+  frame's age and the rate limit eat the damping the model promises.
+  Beyond 115 km/h I'd need gain scheduling: lower kp at higher speed.
+- The feedforward must use the **lane's** curvature, not the road's. A
+  line 1.75 m to the right of the centre line has curvature
+  κ / (1 − κ·d): 14 % less in the tightest left-hander, more in the
+  right-handers.
+- Freshness and validity are different things. Freshness is per frame
+  (its age), validity is per signal (NaN), roughly what AUTOSAR COM
+  calls deadline monitoring and invalid values. An all-invalid frame is
+  still a fresh frame, so the fail-safe has to check both.
+- "No command" and silence mean different things. Sending the invalid
+  marker every period says "I'm alive but not steering"; silence says
+  the ECU is gone. Powertrain stops the car for both, but the log tells
+  you which.
+- A check on another ECU must not break runs without it. Powertrain only
+  starts supervising steering after its first valid STEER_CMD, so the
+  step test (no steering ECU) behaves exactly as before.
+- A Catmull-Rom spline is only C1: its curvature jumps at the control
+  points, and the steering command shows small kinks there.
+- In a non-interactive bash script, background jobs ignore SIGINT, so
+  `up.sh` has to trap Ctrl+C and stop its children itself.
 
 **Problems / open questions**
 - Physics now runs on the CAN thread, so a slow step would delay the
@@ -167,12 +255,27 @@ limit, and the gains only shape the last few km/h.
   0.1 m/s. Invisible in the sim; a real car would ramp it in.
 - Every gain change means a rebuild (a few seconds). `--kp`/`--ki`
   options for `zephyr.exe` would make the next tuning session quicker.
-- `pi.c` is pure C but has no host unit test yet (M6).
+- `pi.c`, `pd.c` and the steering fail-safe state machine are pure C but
+  have no host unit tests yet (M6).
+- LANE is ideal: exact values from the map, at the car, with no noise or
+  delay. A real lane camera reports a filtered polynomial for the road
+  ahead, late. A lane sensor model is a later step, and the gains will
+  need another look then. kd 2 also amplifies heading noise.
+- The kinematic model is almost too easy to steer: no tyre slip, no
+  actuator lag. A real feedforward needs an understeer term (K_us·v²·κ).
+- The fault stop is effectively a full-brake stop: the PI saturates when
+  the target drops to 0. A real minimal-risk manoeuvre would slow down at
+  a fixed, gentler rate.
+- After a fault, the car resumes on its own once LANE is back. A real car
+  would wait for the driver to confirm.
+- vcan0 disappears when WSL restarts; `up.sh` recreates it but needs sudo.
+- The original M5 idea (brake/ABS, body/lights) didn't happen. Lane
+  keeping was the better second ECU.
 
 **Next week**
-- Open the M4 PR and squash-merge it.
-- Plan M5: a lane-keeping ECU (LANE → STEER_CMD), the first loop that
-  needs something like a D term.
+- Test M5 myself, open the PR and squash-merge it.
+- M6: CI with GitHub Actions: build the sim and both ECUs, format check,
+  tests (Twister for the ECUs).
 
 ## Week 50 — 2026-12-08
 

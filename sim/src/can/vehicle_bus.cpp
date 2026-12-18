@@ -61,7 +61,8 @@ void VehicleBus::publish(const SensorReadings& r)
 
     can_frame lane = emptyFrame(CAR_CAN_ID_LANE, CAR_CAN_DLC_LANE);
     const car_can_lane laneMsg{.lateral_offset = static_cast<float>(r.lateralOffset),
-                               .heading_error  = static_cast<float>(r.headingError)};
+                               .heading_error  = static_cast<float>(r.headingError),
+                               .curvature      = static_cast<float>(r.curvature)};
     car_can_lane_pack(lane.data, &laneMsg);
     link_.setPeriodicPayload(lane);
 

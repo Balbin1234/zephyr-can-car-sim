@@ -17,9 +17,10 @@ BO_ 512 CHASSIS: 4 SIM
  SG_ wheel_speed : 0|16@1+ (0.01,0) [0|655.34] "m/s" ECU
  SG_ steer_angle : 16|16@1- (0.0001,0) [-3.2767|3.2767] "rad" ECU
 
-BO_ 528 LANE: 4 SIM
+BO_ 528 LANE: 6 SIM
  SG_ lateral_offset : 0|16@1- (0.001,0) [-32.767|32.767] "m" ECU
  SG_ heading_error : 16|16@1- (0.0001,0) [-3.2767|3.2767] "rad" ECU
+ SG_ curvature : 32|16@1- (0.00001,0) [-0.32767|0.32767] "1/m" ECU
 
 BO_ 544 LAP: 2 SIM
  SG_ distance : 0|16@1+ (0.1,0) [0|6553.4] "m" ECU
@@ -31,7 +32,7 @@ CM_ "Message set for zephyr-can-car-sim. Must match common/can/car_can.h; sim/te
 CM_ BO_ 256 "Requested front-wheel angle, +left. 50 Hz.";
 CM_ BO_ 257 "Pedal requests as fractions 0..1. 50 Hz.";
 CM_ BO_ 512 "Vehicle speed and actual front-wheel angle. 100 Hz.";
-CM_ BO_ 528 "Lane sensor: offset from the centre line and heading vs the road, +left. 50 Hz.";
+CM_ BO_ 528 "Lane sensor: offset from the centre line, heading vs the road and road curvature, +left. 50 Hz.";
 CM_ BO_ 544 "Distance along the lap from the start line. 10 Hz.";
 CM_ BO_ 768 "Cruise set speed from the driver HMI (the sim or a test rig). 10 Hz, also when unchanged.";
 CM_ SG_ 256 steer_angle "Invalid marker: raw 0x8000.";
@@ -41,5 +42,6 @@ CM_ SG_ 512 wheel_speed "Invalid marker: raw 0xFFFF.";
 CM_ SG_ 512 steer_angle "Invalid marker: raw 0x8000.";
 CM_ SG_ 528 lateral_offset "Invalid marker: raw 0x8000.";
 CM_ SG_ 528 heading_error "Invalid marker: raw 0x8000.";
+CM_ SG_ 528 curvature "1/radius of the centre line, + bends left. Invalid marker: raw 0x8000.";
 CM_ SG_ 544 distance "Invalid marker: raw 0xFFFF.";
 CM_ SG_ 768 set_speed "Invalid marker: raw 0xFFFF.";

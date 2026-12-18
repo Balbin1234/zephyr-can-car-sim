@@ -28,12 +28,12 @@ glm::dvec2 leftOf(double heading)
     return {-std::sin(heading), std::cos(heading)};
 }
 
-// A circle of radius r around the origin, counter-clockwise, from 12 control points.
-Track circleTrack(double r)
+// A circle of radius r around the origin, counter-clockwise, from `n` control points.
+Track circleTrack(double r, int n = 12)
 {
     std::vector<glm::dvec2> points;
-    for (int i = 0; i < 12; ++i) {
-        const double angle = 2.0 * kPi * i / 12.0;
+    for (int i = 0; i < n; ++i) {
+        const double angle = 2.0 * kPi * i / n;
         points.emplace_back(r * std::cos(angle), r * std::sin(angle));
     }
     return Track(points, 7.0);
@@ -203,6 +203,47 @@ void carStartsInTheRightLane()
           std::format("{:.2f} m along, offset {:+.2f} m", driven, after.lateralOffset));
 }
 
+// LANE sends curvature for the steering ECU's feedforward, so it has to be
+// right on a known shape and smooth enough to steer by on the real track.
+void curvatureMatchesTheShape()
+{
+    // 48 control points: a Catmull-Rom spline is only C1, so its curvature
+    // steps at every control point; through 12 points that ripple is ~20 %.
+    const double r     = 50.0;
+    const Track circle = circleTrack(r, 48);
+    double worst       = 0.0;
+    for (double s = 0.0; s < circle.length(); s += 0.25) {
+        worst = std::max(worst, std::abs(circle.curvatureAt(s) - 1.0 / r));
+    }
+    check(worst < 0.03 / r, "a left-hand circle has curvature +1/r everywhere (within 3 %)",
+          std::format("worst {:.6f} 1/m off 1/r = {:.6f}", worst, 1.0 / r));
+
+    const Track track = makeDefaultTrack();
+    double integral = 0.0, tightest = 0.0, biggestJump = 0.0;
+    double previous        = track.curvatureAt(0.0);
+    constexpr double kStep = 0.1;
+    for (double s = kStep; s <= track.length() + 1e-9; s += kStep) {
+        const double k = track.curvatureAt(s);
+        integral += 0.5 * (previous + k) * kStep;
+        tightest    = std::max(tightest, std::abs(k));
+        biggestJump = std::max(biggestJump, std::abs(k - previous));
+        previous    = k;
+    }
+    check(near(integral, 2.0 * kPi, 0.01), "curvature integrates to one full turn per lap",
+          std::format("{:.4f} rad, expected {:.4f}", integral, 2.0 * kPi));
+    check(tightest > 1.0 / 13.0 && tightest < 1.0 / 10.0,
+          "the tightest corner has a radius of 10 to 13 m",
+          std::format("{:.4f} 1/m = radius {:.1f} m", tightest, 1.0 / tightest));
+    // The spline's steps at control points stay small: 0.005 1/m is 0.75 deg
+    // of feedforward steering with the 2.6 m wheelbase.
+    check(biggestJump < 0.005, "curvature changes smoothly (no spikes from the polyline)",
+          std::format("largest change over 10 cm: {:.5f} 1/m", biggestJump));
+
+    const TrackPosition onCircle = circle.locate({r + 1.0, 0.0});
+    check(near(onCircle.curvature, 1.0 / r, 0.03 / r), "locate() reports the curvature there",
+          std::format("{:.6f} 1/m", onCircle.curvature));
+}
+
 } // namespace
 
 int main()
@@ -212,6 +253,7 @@ int main()
     locateFindsPointsOnAndBesideTheLine();
     distanceWrapsAtTheStartLine();
     defaultTrackIsDrivable();
+    curvatureMatchesTheShape();
     badInputThrows();
     headingErrorWraps();
     carStartsInTheRightLane();

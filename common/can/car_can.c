@@ -21,6 +21,7 @@ static const struct signal PEDAL  = {0.005f, 0, 200, 0xFF};              /* 0..1
 static const struct signal SPEED  = {0.01f, 0, 65534, 0xFFFF};           /* m/s, uint16 */
 static const struct signal OFFSET = {0.001f, -32767, 32767, INT16_MIN};  /* m, int16    */
 static const struct signal DIST   = {0.1f, 0, 65534, 0xFFFF};            /* m, uint16   */
+static const struct signal CURVE  = {0.00001f, -32767, 32767, INT16_MIN}; /* 1/m, int16 */
 
 /* --- Scaling ----------------------------------------------------------------- */
 
@@ -160,12 +161,14 @@ int car_can_chassis_unpack(struct car_can_chassis* msg, const uint8_t* data, uin
 
 int car_can_lane_pack(uint8_t data[8], const struct car_can_lane* msg)
 {
-    int32_t offset, heading;
+    int32_t offset, heading, curvature;
     const int invalid = to_raw(&OFFSET, msg->lateral_offset, &offset) +
-                        to_raw(&ANGLE, msg->heading_error, &heading);
+                        to_raw(&ANGLE, msg->heading_error, &heading) +
+                        to_raw(&CURVE, msg->curvature, &curvature);
     memset(data, 0, 8);
     put_16(&data[0], offset);
     put_16(&data[2], heading);
+    put_16(&data[4], curvature);
     return invalid;
 }
 
@@ -176,7 +179,9 @@ int car_can_lane_unpack(struct car_can_lane* msg, const uint8_t* data, uint8_t l
     }
     msg->lateral_offset = from_raw(&OFFSET, get_s16(&data[0]));
     msg->heading_error  = from_raw(&ANGLE, get_s16(&data[2]));
-    return is_invalid(msg->lateral_offset) + is_invalid(msg->heading_error);
+    msg->curvature      = from_raw(&CURVE, get_s16(&data[4]));
+    return is_invalid(msg->lateral_offset) + is_invalid(msg->heading_error) +
+           is_invalid(msg->curvature);
 }
 
 /* --- LAP 0x220 ---------------------------------------------------------------- */

@@ -31,8 +31,11 @@ constexpr ImU32 kSetpointColor = IM_COL32(255, 255, 255, 230);
 constexpr ImU32 kGridColor     = IM_COL32(255, 255, 255, 40);
 
 constexpr float kPlotWidth       = 520.0f; // [px]
-constexpr float kSpeedPlotHeight = 150.0f;
-constexpr float kPedalPlotHeight = 60.0f;
+constexpr float kSpeedPlotHeight = 110.0f;
+constexpr float kPedalPlotHeight = 50.0f;
+constexpr float kLanePlotHeight  = 80.0f;
+constexpr float kSteerPlotHeight = 80.0f;
+constexpr ImU32 kRoadColor       = IM_COL32(150, 150, 150, 255);
 constexpr float kAxisWidth       = 34.0f; // [px] room for the y labels
 
 double degrees(double radians)
@@ -109,7 +112,27 @@ void trackSection(const HudData& d)
     ImGui::SameLine();
     ImGui::TextColored(kDimText, "vs road");
 
-    ImGui::Text("Lap     %.0f / %.0f m", d.onTrack.distance, d.trackLength);
+    // How well the right lane is kept: past laneMargin a wheel is on the line.
+    const LapTracker::Stats& laps = d.laps;
+    ImGui::Text("Lane    %+.2f m", laps.laneError);
+    ImGui::SameLine();
+    ImGui::TextColored(std::abs(laps.laneError) > d.laneMargin ? kWarnText : kDimText,
+                       "from its centre");
+
+    if (laps.lap == 0) {
+        ImGui::Text("Lap     -");
+        ImGui::SameLine();
+        ImGui::TextColored(kDimText, "starts at the line");
+    } else {
+        ImGui::Text("Lap %-3u %5.1f s", laps.lap, laps.lapTime);
+        ImGui::SameLine();
+        ImGui::TextColored(laps.maxLaneError > d.laneMargin ? kWarnText : kDimText, "worst %.2f m",
+                           laps.maxLaneError);
+    }
+    if (laps.last) {
+        ImGui::TextColored(kDimText, "last    %5.1f s, worst %.2f m, rms %.2f m", laps.last->time,
+                           laps.last->maxLaneError, laps.last->rmsLaneError);
+    }
     ImGui::ProgressBar(static_cast<float>(d.onTrack.distance / d.trackLength),
                        {kBarWidth, ImGui::GetFrameHeight() * 0.4f}, "");
 }
@@ -194,22 +217,29 @@ double niceStep(double top)
     return 100.0;
 }
 
-// One pane of the response plot: a canvas with a y axis from 0 to yMax,
-// labelled every yStep, and vertical lines every 5 s. series() is called
-// once per line with a callback that maps a sample to its value (NAN = gap).
+// One pane of a plot: a canvas with a y axis from yMin to yMax, labelled
+// every yStep, and vertical lines every 5 s. line() draws one series on it.
 struct Pane {
     ImVec2 min, max; // the plotting area, right of the labels
-    double tStart, tEnd, yMax;
+    double tStart, tEnd, yMin, yMax;
 
     ImVec2 at(double t, double y) const
     {
         const auto fx = static_cast<float>((t - tStart) / (tEnd - tStart));
-        const auto fy = static_cast<float>(std::clamp(y / yMax, 0.0, 1.0));
+        const auto fy = static_cast<float>(std::clamp((y - yMin) / (yMax - yMin), 0.0, 1.0));
         return {min.x + fx * (max.x - min.x), max.y - fy * (max.y - min.y)};
+    }
+
+    // A horizontal reference line at y, e.g. a limit.
+    void level(double y, ImU32 color) const
+    {
+        const float py = at(tStart, y).y;
+        ImGui::GetWindowDrawList()->AddLine({min.x, py}, {max.x, py}, color, 1.5f);
     }
 };
 
-Pane beginPane(float height, double tStart, double tEnd, double yMax, double yStep,
+// labelScale converts the data's unit to the label's (e.g. m/s -> km/h).
+Pane beginPane(float height, double tStart, double tEnd, double yMin, double yMax, double yStep,
                const char* unit, double labelScale)
 {
     // Half a line of room above and below, so the top and bottom labels fit.
@@ -220,15 +250,18 @@ Pane beginPane(float height, double tStart, double tEnd, double yMax, double ySt
                     {origin.x + kPlotWidth, origin.y + pad + height},
                     tStart,
                     tEnd,
+                    yMin,
                     yMax};
 
     ImDrawList* draw = ImGui::GetWindowDrawList();
     draw->AddRectFilled(pane.min, pane.max, ImGui::GetColorU32(ImGuiCol_FrameBg));
     char label[16];
-    for (double y = 0.0; y <= yMax + 1e-9; y += yStep) {
+    const char* format = yStep * labelScale < 0.999 ? "%.1f" : "%.0f";
+    for (double y = yMin; y <= yMax + 1e-9; y += yStep) {
         const ImVec2 p = pane.at(tStart, y);
         draw->AddLine({pane.min.x, p.y}, {pane.max.x, p.y}, kGridColor);
-        std::snprintf(label, sizeof label, "%.0f", y * labelScale);
+        // +0.0: "-0" would otherwise show up for a rounding error below zero.
+        std::snprintf(label, sizeof label, format, std::abs(y) < 1e-9 ? 0.0 : y * labelScale);
         const float w = ImGui::CalcTextSize(label).x;
         draw->AddText({pane.min.x - w - 4.0f, p.y - pad}, ImGui::GetColorU32(kDimText), label);
     }
@@ -299,17 +332,51 @@ void responsePlot(const ResponseHistory& h)
     legendItem("brake", ImGui::ColorConvertFloat4ToU32(kBrakeColor));
     ImGui::TextColored(kDimText, "last %.0f s", h.window());
 
-    const Pane speed = beginPane(kSpeedPlotHeight, tStart, tEnd, yMax, stepKmh / 3.6, "km/h", 3.6);
+    const Pane speed =
+        beginPane(kSpeedPlotHeight, tStart, tEnd, 0.0, yMax, stepKmh / 3.6, "km/h", 3.6);
     line(speed, h, [](const auto& s) { return s.setpoint; }, kSetpointColor, 1.5f);
     line(speed, h, [](const auto& s) { return s.speed; }, kSteerColor, 2.0f);
 
-    const Pane pedals = beginPane(kPedalPlotHeight, tStart, tEnd, 1.0, 0.5, "%", 100.0);
+    const Pane pedals = beginPane(kPedalPlotHeight, tStart, tEnd, 0.0, 1.0, 0.5, "%", 100.0);
     line(
         pedals, h, [](const auto& s) { return s.throttle; },
         ImGui::ColorConvertFloat4ToU32(kThrottleColor), 1.5f);
     line(
         pedals, h, [](const auto& s) { return s.brake; },
         ImGui::ColorConvertFloat4ToU32(kBrakeColor), 1.5f);
+}
+
+// Lane keeping: the lane error with the lane-line limits on top, the
+// steering below in degrees. "road" is atan(wheelbase * curvature), the angle
+// that follows the curve exactly, i.e. what a perfect feedforward would ask.
+void lanePlot(const ResponseHistory& h, double laneMargin)
+{
+    const auto& samples = h.samples();
+    const double tEnd   = samples.empty() ? 0.0 : samples.back().time;
+    const double tStart = tEnd - h.window();
+
+    legendItem("lane error", kSteerColor);
+    legendItem("wheel on the line", ImGui::ColorConvertFloat4ToU32(kWarnText));
+    ImGui::NewLine();
+    const Pane lane = beginPane(kLanePlotHeight, tStart, tEnd, -1.0, 1.0, 0.5, "m", 1.0);
+    lane.level(+laneMargin, ImGui::ColorConvertFloat4ToU32(kWarnText));
+    lane.level(-laneMargin, ImGui::ColorConvertFloat4ToU32(kWarnText));
+    line(lane, h, [](const auto& s) { return s.laneError; }, kSteerColor, 2.0f);
+
+    legendItem("requested", kRequestColor);
+    legendItem("actual", kSteerColor);
+    legendItem("road", kRoadColor);
+    legendItem("heading err", ImGui::ColorConvertFloat4ToU32(kCanColor));
+    ImGui::NewLine();
+    constexpr double kDeg = std::numbers::pi / 180.0;
+    const Pane steer      = beginPane(kSteerPlotHeight, tStart, tEnd, -40.0 * kDeg, 40.0 * kDeg,
+                                      20.0 * kDeg, "deg", 1.0 / kDeg);
+    line(steer, h, [](const auto& s) { return s.steerRoad; }, kRoadColor, 1.5f);
+    line(
+        steer, h, [](const auto& s) { return s.headingError; },
+        ImGui::ColorConvertFloat4ToU32(kCanColor), 1.5f);
+    line(steer, h, [](const auto& s) { return s.steerRequest; }, kRequestColor, 1.5f);
+    line(steer, h, [](const auto& s) { return s.steerActual; }, kSteerColor, 2.0f);
 }
 
 void busSection(const HudBus& bus)
@@ -455,6 +522,8 @@ void Hud::draw(const HudData& d)
                                 {1.0f, 1.0f}); // bottom-right, clear of the panel
         ImGui::SetNextWindowBgAlpha(0.65f);
         ImGui::Begin("Response", nullptr, kFlags);
+        lanePlot(*d.history, d.laneMargin);
+        ImGui::Separator();
         responsePlot(*d.history);
         ImGui::End();
     }

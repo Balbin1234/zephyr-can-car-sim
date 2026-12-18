@@ -102,6 +102,7 @@ add_library(sim_core STATIC
     src/core/simulation.cpp
     src/core/track.cpp
     src/core/command_guard.cpp
+    src/core/lap_tracker.cpp
 )
 
 target_include_directories(sim_core PUBLIC src)   # #include "core/vehicle.hpp"
@@ -145,6 +146,7 @@ target_link_libraries(sim_can
 add_executable(car_sim
     src/main.cpp
     src/app/app.cpp
+    src/app/headless.cpp
     src/platform/keyboard.cpp
     src/platform/window.cpp
     src/render/camera2d.cpp
@@ -191,6 +193,11 @@ add_executable(command_guard_test tests/command_guard_test.cpp)
 set_target_properties(command_guard_test PROPERTIES CXX_EXTENSIONS OFF)
 target_link_libraries(command_guard_test PRIVATE sim_core project_warnings)
 add_test(NAME command_guard COMMAND command_guard_test)
+
+add_executable(lap_tracker_test tests/lap_tracker_test.cpp)
+set_target_properties(lap_tracker_test PROPERTIES CXX_EXTENSIONS OFF)
+target_link_libraries(lap_tracker_test PRIVATE sim_core project_warnings)
+add_test(NAME lap_tracker COMMAND lap_tracker_test)
 
 # Needs vcan0; exits with 77 (reported as "Skipped") when it isn't there.
 add_executable(can_link_test tests/can_link_test.cpp)

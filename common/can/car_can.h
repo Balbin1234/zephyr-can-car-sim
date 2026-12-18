@@ -32,7 +32,7 @@ extern "C" {
 #define CAR_CAN_ID_STEER_CMD 0x100u /* ECU -> sim: requested steering        */
 #define CAR_CAN_ID_DRIVE_CMD 0x101u /* ECU -> sim: throttle and brake        */
 #define CAR_CAN_ID_CHASSIS 0x200u /* sim -> bus: wheel speed, steer angle  */
-#define CAR_CAN_ID_LANE 0x210u /* sim -> bus: lateral offset, heading   */
+#define CAR_CAN_ID_LANE 0x210u /* sim -> bus: offset, heading, curvature */
 #define CAR_CAN_ID_LAP 0x220u /* sim -> bus: distance along the lap    */
 #define CAR_CAN_ID_CRUISE_SET 0x300u /* HMI -> ECU: cruise set speed     */
 
@@ -40,7 +40,7 @@ extern "C" {
 #define CAR_CAN_DLC_STEER_CMD 2u
 #define CAR_CAN_DLC_DRIVE_CMD 2u
 #define CAR_CAN_DLC_CHASSIS 4u
-#define CAR_CAN_DLC_LANE 4u
+#define CAR_CAN_DLC_LANE 6u
 #define CAR_CAN_DLC_LAP 2u
 #define CAR_CAN_DLC_CRUISE_SET 2u
 
@@ -73,10 +73,18 @@ struct car_can_chassis {
 };
 
 /* 0x210. bytes 0-1: int16, 0.001 m, +-32.767, invalid 0x8000
- *        bytes 2-3: int16, 0.0001 rad, +-3.2767, invalid 0x8000 */
+ *        bytes 2-3: int16, 0.0001 rad, +-3.2767, invalid 0x8000
+ *        bytes 4-5: int16, 0.00001 1/m, +-0.32767 (radius >= 3.05 m), invalid 0x8000
+ * Where the car is relative to the centre line, which way it points relative
+ * to the road, and how the road bends there: the same quantities as a lane
+ * camera's C0, C1 and C2, but ideal. They are exact values from the sim's map,
+ * taken at the point of the centre line nearest the car's rear-axle centre:
+ * no look-ahead, no noise, no delay. (A real camera estimates a polynomial
+ * for the road ahead, filtered and late.) */
 struct car_can_lane {
     float lateral_offset; /* [m] from the centre line, +left */
     float heading_error;  /* [rad] car heading - road heading, +left */
+    float curvature;      /* [1/m] of the centre line, 1/radius, + = bends left */
 };
 
 /* 0x220. bytes 0-1: uint16, 0.1 m, 0..6553.4, invalid 0xFFFF */

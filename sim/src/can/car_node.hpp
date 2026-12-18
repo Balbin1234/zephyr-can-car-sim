@@ -2,6 +2,7 @@
 
 #include "can/vehicle_bus.hpp"
 #include "core/command_guard.hpp"
+#include "core/lap_tracker.hpp"
 #include "core/simulation.hpp"
 
 #include <atomic>
@@ -33,6 +34,15 @@ public:
 
     using Clock = CanLink::Clock;
 
+    // Fault injection, to test the ECUs' fail-safes: from `at` seconds of
+    // simulated time, for `duration` seconds, LANE goes out with every
+    // signal invalid, as if the lane camera were blinded. LANE keeps its
+    // rate; only its content is lost.
+    struct LaneFault {
+        double at       = 0.0; // [s]
+        double duration = 0.0; // [s]
+    };
+
     // Everything the main thread needs to draw one frame, copied in one go so
     // it all belongs to the same step.
     struct Snapshot {
@@ -45,7 +55,9 @@ public:
         GuardedCommand guarded{};   // the fail-safe's verdict on them
         std::optional<double> hmiSetpoint; // [m/s] what our HMI sends; nullopt: it's silent
         BusSetpoint busSetpoint{};  // CRUISE_SET from another node, if any
+        LapTracker::Stats laps{};   // lap count and lane error (right-lane centre)
         bool canMode{false};
+        bool laneFault{false};      // LANE goes out invalid right now (setLaneFault)
         double simTime{0.0};             // [s] simulated since start
         std::uint64_t steps{0};          // taken since start
         std::uint64_t skippedSteps{0};   // missed ticks beyond the catch-up cap
@@ -65,6 +77,9 @@ public:
     // The driver's HMI: the cruise set speed [m/s] to send as CRUISE_SET.
     // Silent until the first call; from then on it goes out every 100 ms.
     void setSetpoint(double speed);
+
+    // Replaces any earlier fault. Times are simulated time since the start.
+    void setLaneFault(const LaneFault& fault);
 
     Snapshot snapshot() const;
 
@@ -88,12 +103,15 @@ private:
 
     mutable std::mutex mutex_; // guards everything below except bus_
     Simulation sim_;
+    LapTracker laps_; // fed after every step
     VehicleCommand keyboardCommand_{};
     bool canMode_ = false;
     BusCommands busCommands_{};
     GuardedCommand guarded_{};
     std::optional<double> hmiSetpoint_;
     BusSetpoint busSetpoint_{};
+    std::optional<LaneFault> laneFault_;
+    bool laneFaultActive_       = false;
     std::uint64_t skippedSteps_ = 0;
     Clock::time_point steppedAt_;
 

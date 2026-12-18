@@ -2,6 +2,7 @@
 
 #include "can/vehicle_bus.hpp"
 #include "core/command_guard.hpp"
+#include "core/lap_tracker.hpp"
 #include "core/track.hpp"
 #include "core/vehicle.hpp"
 #include "ui/response_history.hpp"
@@ -41,6 +42,8 @@ struct HudData {
     double trackLength   = 0; // [m]
     double trackWidth    = 0; // [m]
     double maxSteerAngle = 0; // [rad] full lock, the steering bar's scale
+    double laneMargin    = 0; // [m] lane error at which a wheel touches the lane line
+    LapTracker::Stats laps;   // lap count and lane error
     HudCruise cruise;
     const ResponseHistory* history = nullptr; // for the response plot; null: no plot
     HudBus bus;
@@ -48,9 +51,11 @@ struct HudData {
 
 // The heads-up display: a small panel in the top-left corner with who drives
 // (keyboard or CAN), speed, the cruise set speed, steering (actual vs
-// requested), throttle/brake, the track position and the CAN bus status;
-// and a plot in the bottom-right corner of the speed loop over the last 20 s
-// (set speed and speed, throttle and brake), for tuning the ECU.
+// requested), throttle/brake, the track position with lap and lane error,
+// and the CAN bus status;
+// and plots in the bottom-right corner of both control loops over the last
+// 20 s: lane error and steering (actual, requested, what the curve needs),
+// then set speed and speed, throttle and brake. For tuning the ECUs.
 //
 // Drawn with Dear ImGui, an "immediate mode" UI library: every frame the code
 // simply describes what to show, and ImGui turns that into triangles. There

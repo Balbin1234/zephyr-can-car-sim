@@ -106,7 +106,8 @@ const Frame<car_can_lane> kLane{"LANE",
                                 car_can_lane_unpack,
                                 CAR_CAN_DLC_LANE,
                                 {SIGNAL(car_can_lane, lateral_offset, 0.001f, -32.767f, 32.767f),
-                                 SIGNAL(car_can_lane, heading_error, 0.0001f, -3.2767f, 3.2767f)}};
+                                 SIGNAL(car_can_lane, heading_error, 0.0001f, -3.2767f, 3.2767f),
+                                 SIGNAL(car_can_lane, curvature, 0.00001f, -0.32767f, 0.32767f)}};
 
 const Frame<car_can_lap> kLap{"LAP",
                               car_can_lap_pack,
@@ -147,7 +148,7 @@ void idsLengthsAndPeriods()
          0x101, 2, 20},
         {"CHASSIS", CAR_CAN_ID_CHASSIS, CAR_CAN_DLC_CHASSIS, CAR_CAN_PERIOD_MS_CHASSIS, 0x200, 4,
          10},
-        {"LANE", CAR_CAN_ID_LANE, CAR_CAN_DLC_LANE, CAR_CAN_PERIOD_MS_LANE, 0x210, 4, 20},
+        {"LANE", CAR_CAN_ID_LANE, CAR_CAN_DLC_LANE, CAR_CAN_PERIOD_MS_LANE, 0x210, 6, 20},
         {"LAP", CAR_CAN_ID_LAP, CAR_CAN_DLC_LAP, CAR_CAN_PERIOD_MS_LAP, 0x220, 2, 100},
         {"CRUISE_SET", CAR_CAN_ID_CRUISE_SET, CAR_CAN_DLC_CRUISE_SET, CAR_CAN_PERIOD_MS_CRUISE_SET,
          0x300, 2, 100},
@@ -184,9 +185,10 @@ void exactBytes()
     expect("CHASSIS 12.34 m/s, -0.1 rad -> D2 04 18 FC, rest 0", d,
            car_can_chassis_pack(d, &chassis), {0xD2, 0x04, 0x18, 0xFC, 0, 0, 0, 0});
 
-    car_can_lane lane{.lateral_offset = -1.75f, .heading_error = 0.0123f};
-    expect("LANE -1.75 m, 0.0123 rad -> 2A F9 7B 00", d, car_can_lane_pack(d, &lane),
-           {0x2A, 0xF9, 0x7B, 0x00, 0, 0, 0, 0});
+    // Curvature 1/12 m: the tightest left-hander on the default track.
+    car_can_lane lane{.lateral_offset = -1.75f, .heading_error = 0.0123f, .curvature = 0.08333f};
+    expect("LANE -1.75 m, 0.0123 rad, 0.08333 1/m -> 2A F9 7B 00 8D 20", d,
+           car_can_lane_pack(d, &lane), {0x2A, 0xF9, 0x7B, 0x00, 0x8D, 0x20, 0, 0});
 
     car_can_lap lap{.distance = 443.2f};
     expect("LAP 443.2 m -> 50 11", d, car_can_lap_pack(d, &lap), {0x50, 0x11, 0, 0, 0, 0, 0, 0});
@@ -435,6 +437,7 @@ void dbcMatchesTheHeader()
          0.0001},
         {"LANE", CAR_CAN_ID_LANE, CAR_CAN_DLC_LANE, "SIM", "lateral_offset", 0, 16, true, 0.001},
         {"LANE", CAR_CAN_ID_LANE, CAR_CAN_DLC_LANE, "SIM", "heading_error", 16, 16, true, 0.0001},
+        {"LANE", CAR_CAN_ID_LANE, CAR_CAN_DLC_LANE, "SIM", "curvature", 32, 16, true, 0.00001},
         {"LAP", CAR_CAN_ID_LAP, CAR_CAN_DLC_LAP, "SIM", "distance", 0, 16, false, 0.1},
         {"CRUISE_SET", CAR_CAN_ID_CRUISE_SET, CAR_CAN_DLC_CRUISE_SET, "HMI", "set_speed", 0, 16,
          false, 0.01},

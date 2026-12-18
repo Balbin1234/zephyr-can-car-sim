@@ -14,6 +14,7 @@ struct SensorReadings {
     double steerAngle    = 0.0; // [rad] actual front-wheel angle, +left
     double lateralOffset = 0.0; // [m] from the centre line, +left
     double headingError  = 0.0; // [rad] car heading - road heading, +left
+    double curvature     = 0.0; // [1/m] of the road there, + bends left
     double lapDistance   = 0.0; // [m] along the lap
 };
 

@@ -8,9 +8,16 @@ back.
 |-----------|--------------|-------|--------|-----------------------------------|
 | receives  | `CHASSIS`    | 0x200 | 100 Hz | `wheel_speed`, the measured speed |
 | receives  | `CRUISE_SET` | 0x300 | 10 Hz  | `set_speed`, the target           |
+| receives  | `STEER_CMD`  | 0x100 | 50 Hz  | is anyone steering? (supervision) |
 | sends     | `DRIVE_CMD`  | 0x101 | 50 Hz  | `throttle`, `brake`               |
 
 Layouts and scaling: [common/can](../../common/can/README.md).
+
+**Steering supervision.** Once a valid STEER_CMD has been seen, a STEER_CMD
+that turns into "no command" or is silent for 100 ms means nobody steers the
+car: powertrain aims for standstill, as without a set speed, and resumes
+when steering is back. Until steering has been seen (a run without the
+steering ECU, such as the step test) the check stays out of the way.
 
 ## Build and run
 

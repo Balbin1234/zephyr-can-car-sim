@@ -33,6 +33,8 @@ public:
     struct Options {
         bool startInCanMode = false; // the bus drives from the start (C still toggles)
         bool hmi            = true;  // send CRUISE_SET from the +/- keys
+        std::optional<double> screenshotAt; // [s] after start, save one (F10 does it any time)
+        std::optional<CarNode::LaneFault> laneFault; // LANE invalid for a while, to test fail-safes
     };
 
     // Throws std::runtime_error if the window can't be created.
@@ -48,6 +50,7 @@ private:
     void setViewport(glm::ivec2 framebufferSize);
     void render(const CarNode::Snapshot& snapshot);
     void paceFrame(double frameStart);
+    void saveScreenshot();
     void recordFrame(double frameStart, const CarNode::Snapshot& snapshot);
     void changeSetpoint(double delta); // [m/s]
     std::optional<double> activeSetpoint(const CarNode::Snapshot& snapshot) const;
@@ -63,19 +66,21 @@ private:
         std::uint64_t canReceived  = 0;
     };
 
-    Window window_;     // first: everything after it may need the GL context
+    Window window_; // first: everything after it may need the GL context
     Renderer renderer_; // GL objects: created after, and destroyed before, the context
-    Hud hud_;           // also needs the context
+    Hud hud_; // also needs the context
     Camera2D camera_{};
-    CarNode car_;         // physics + CAN, on the bus thread from here on
+    CarNode car_; // physics + CAN, on the bus thread from here on
     TrackView trackView_; // built from car_'s track, so declared after it
     bool canMode_ = false; // mirrors the car's, for the C key
     const bool hmi_;
-    double setpoint_ = 0.0;        // [m/s] the HMI's set speed
+    double setpoint_ = 0.0; // [m/s] the HMI's set speed
     ResponseHistory history_{20.0}; // [s] for the HUD's plot
-    double canTxRate_  = 0.0;   // [frames/s] over the last second, for the HUD
-    double canRxRate_  = 0.0;
-    bool running_      = true;
-    bool capFrameRate_ = false; // true when vsync is unavailable
+    double canTxRate_         = 0.0; // [frames/s] over the last second, for the HUD
+    double canRxRate_         = 0.0;
+    bool running_             = true;
+    bool capFrameRate_        = false; // true when vsync is unavailable
+    bool screenshotRequested_ = false; // F10: save the next frame
+    std::optional<double> screenshotAt_; // [s] after start, from --screenshot
     Stats stats_{};
 };
