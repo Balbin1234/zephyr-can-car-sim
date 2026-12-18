@@ -69,10 +69,24 @@ The PR title follows the same format, because it becomes the squash commit.
 
 ## Code style
 
-- Formatting is decided by `.clang-format`; run `scripts/format.sh` before
-  pushing. No style discussions beyond that file.
+- Formatting is decided by `.clang-format` (needs `sudo apt install
+  clang-format`, version 18 or newer); `scripts/format.sh` rewrites every
+  C/C++ file to match. No style discussions beyond that file.
+- **Pre-commit hook:** run `scripts/install-hooks.sh` once per clone. Git
+  then refuses a commit whose staged C/C++ files aren't formatted and shows
+  the diff; fix with `scripts/format.sh`, `git add`, commit again.
+  `git commit --no-verify` skips it for one commit.
 - Whitespace basics for every file type come from `.editorconfig`.
-- Build with warnings on (`-Wall -Wextra -Wpedantic`); aim for zero.
+- **Warnings are errors** in our own code, sim and ECUs alike:
+  `-Wall -Wextra -Wpedantic -Werror`, plus `-Wconversion -Wsign-conversion`
+  for `common/can`. Third-party code is excluded: the sim's dependencies are
+  SYSTEM includes, and Zephyr's kernel, drivers and headers keep Zephyr's
+  own flags. When a newer compiler adds warnings, they can be let through
+  while the code is fixed:
+  `cmake -B build/sim -DCAR_SIM_WARNINGS_AS_ERRORS=OFF` (sim),
+  `scripts/ecu-build.sh <name> -- -DCONFIG_CAR_SIM_WARNINGS_AS_ERRORS=n` (ECU).
+  Both stick in that build folder until set back (`ON` / `=y`) or the
+  folder is rebuilt from scratch (`--clean` / `--pristine`).
 
 ## Planning
 

@@ -4,6 +4,18 @@
 
 menu "Car sim (common/)"
 
+config CAR_SIM_WARNINGS_AS_ERRORS
+	bool "Treat warnings in our own code as errors"
+	default y
+	help
+	  Adds -Werror to the strict warning set (-Wall -Wextra -Wpedantic)
+	  that common/ and every ECU's own sources are built with; Zephyr's
+	  own code is not affected. Turn it off when a newer compiler adds
+	  warnings before the code is fixed:
+	    west build ... -- -DCONFIG_CAR_SIM_WARNINGS_AS_ERRORS=n
+	  This sticks in the build folder until set back to y or --pristine.
+	  The simulator has the same switch as a CMake option.
+
 config CAR_CAN
 	bool "CAN message set (common/can)"
 	help

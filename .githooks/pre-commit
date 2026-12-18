@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Git pre-commit hook: refuse a commit whose staged C/C++ files are not
+# clang-formatted. Turn it on once per clone with scripts/install-hooks.sh.
+# Skip it for one commit with `git commit --no-verify`.
+set -euo pipefail
+
+exec "$(git rev-parse --show-toplevel)/scripts/format.sh" --staged

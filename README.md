@@ -191,8 +191,10 @@ what, week by week.
 
 ## Contributing / conventions
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for commit messages, branches and
-planning.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for commit messages, branches,
+planning, formatting and warnings. Our own code builds with
+`-Wall -Wextra -Wpedantic -Werror`, and `scripts/install-hooks.sh` turns on
+a pre-commit hook that checks clang-format.
 
 ## License
 
