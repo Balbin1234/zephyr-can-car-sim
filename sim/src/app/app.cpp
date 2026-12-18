@@ -56,10 +56,12 @@ App::App(const Options& options)
     : window_("Car Sim", kWindowWidth, kWindowHeight), hud_(window_.handle(), window_.glContext()),
       car_(VehicleParams{}, makeDefaultTrack(), kCanInterface, options.startInCanMode),
       trackView_(car_.track()), canMode_(options.startInCanMode), hmi_(options.hmi),
-      screenshotAt_(options.screenshotAt)
+      screenshotAt_(options.screenshotAt), record_(options.record)
 {
     if (hmi_) {
-        car_.setSetpoint(setpoint_); // CRUISE_SET goes out from now on, 0 m/s at first
+        // CRUISE_SET goes out from now on: 0 m/s unless --cruise says otherwise.
+        setpoint_ = std::clamp(options.cruise, 0.0, kMaxSetpoint);
+        car_.setSetpoint(setpoint_);
     }
     if (options.laneFault) {
         car_.setLaneFault(*options.laneFault);
@@ -113,6 +115,9 @@ void App::run()
         if (screenshotRequested_) {
             screenshotRequested_ = false;
             saveScreenshot(); // the finished frame, before it's swapped away
+        }
+        if (record_) {
+            captureFrame();
         }
         window_.swap();
 
@@ -266,12 +271,13 @@ void App::render(const CarNode::Snapshot& snapshot)
     });
 }
 
+namespace {
+
 // Reads the frame just drawn (scene + HUD, in the back buffer) and writes it
-// to build/screenshots/ as a PNG.
-void App::saveScreenshot()
+// to `path` as a PNG. On failure, SDL_GetError() says why.
+bool saveFramePng(glm::ivec2 size, const std::filesystem::path& path)
 {
-    const glm::ivec2 size = window_.framebufferSize();
-    const auto rowBytes   = static_cast<std::size_t>(size.x) * 4;
+    const auto rowBytes = static_cast<std::size_t>(size.x) * 4;
     std::vector<std::uint8_t> pixels(rowBytes * static_cast<std::size_t>(size.y));
     glPixelStorei(GL_PACK_ALIGNMENT, 1);
     glReadBuffer(GL_BACK);
@@ -284,9 +290,23 @@ void App::saveScreenshot()
                     &flipped[static_cast<std::size_t>(y) * rowBytes]);
     }
 
-    const std::filesystem::path dir = "build/screenshots";
     std::error_code error;
-    std::filesystem::create_directories(dir, error);
+    std::filesystem::create_directories(path.parent_path(), error);
+
+    // RGBA32: the bytes in memory are R, G, B, A, as glReadPixels wrote them.
+    SDL_Surface* surface = SDL_CreateSurfaceFrom(size.x, size.y, SDL_PIXELFORMAT_RGBA32,
+                                                 flipped.data(), static_cast<int>(rowBytes));
+    const bool saved     = surface != nullptr && SDL_SavePNG(surface, path.c_str());
+    SDL_DestroySurface(surface); // fine with nullptr
+    return saved;
+}
+
+} // namespace
+
+// F10 / --screenshot: the frame just drawn, to build/screenshots/.
+void App::saveScreenshot()
+{
+    const std::filesystem::path dir = "build/screenshots";
     // Local time in the name (std::format of a system_clock time would be UTC).
     const std::time_t now = std::time(nullptr);
     std::tm local{};
@@ -295,16 +315,41 @@ void App::saveScreenshot()
     std::strftime(name, sizeof name, "car_sim-%Y%m%d-%H%M%S.png", &local);
     const auto path = dir / name;
 
-    // RGBA32: the bytes in memory are R, G, B, A, as glReadPixels wrote them.
-    SDL_Surface* surface = SDL_CreateSurfaceFrom(size.x, size.y, SDL_PIXELFORMAT_RGBA32,
-                                                 flipped.data(), static_cast<int>(rowBytes));
-    const bool saved     = surface != nullptr && SDL_SavePNG(surface, path.c_str());
-    SDL_DestroySurface(surface); // fine with nullptr
-    if (saved) {
+    if (saveFramePng(window_.framebufferSize(), path)) {
         std::cout << "screenshot: " << path.string() << '\n';
     } else {
         std::cout << "screenshot failed: " << SDL_GetError() << '\n';
     }
+}
+
+// --record: saves the frame just drawn whenever the next 1/fps slot is due,
+// named by its time since the first one (frame-00012-000800ms.png), so the
+// GIF can play at the pace it was recorded even if a save ran late and a
+// slot was skipped. Quits the app after the last one.
+void App::captureFrame()
+{
+    const double t = secondsSince(car_.startedAt()) - record_->at;
+    if (t < recordSlot_ / record_->fps) {
+        return; // not yet (also before `at`, where t < 0)
+    }
+    if (t >= record_->duration) {
+        std::cout << std::format("record: {} frames in build/record/, quitting\n", recordFrames_);
+        record_.reset();
+        running_ = false;
+        return;
+    }
+
+    const auto ms   = static_cast<long>(std::lround(t * 1000.0));
+    const auto path = std::filesystem::path("build/record") /
+                      std::format("frame-{:05}-{:06}ms.png", recordFrames_, ms);
+    if (!saveFramePng(window_.framebufferSize(), path)) {
+        std::cout << "record failed: " << SDL_GetError() << '\n';
+        record_.reset();
+        running_ = false;
+        return;
+    }
+    ++recordFrames_;
+    recordSlot_ = static_cast<int>(std::floor(t * record_->fps)) + 1;
 }
 
 void App::paceFrame(double frameStart)

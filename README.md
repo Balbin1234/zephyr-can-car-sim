@@ -1,157 +1,193 @@
 # zephyr-can-car-sim
 
-A top-down car simulator (C++20, OpenGL) whose car is controlled by
-**Zephyr RTOS ECUs** talking over a **virtual CAN bus**, all running on
-Linux/WSL2.
+A small car, built the way real cars are: as separate ECUs talking over CAN.
+A C++20/OpenGL simulator plays the physical car. It runs the vehicle physics
+on a 10 ms tick and publishes wheel speed, steering angle and lane position on
+a virtual CAN bus (SocketCAN, `vcan0`). Two **Zephyr RTOS** ECUs, built for
+`native_sim`, read those frames and drive: a **cruise-control ECU** (PI,
+50 Hz) works the throttle and brake, and a **lane-keeping ECU** (curvature
+feedforward + PD, 50 Hz) steers. They share nothing but the bus. Every node
+checks the age and validity of what it receives and fails safe when an input
+goes stale or invalid. Everything runs on one laptop under WSL2.
 
-<!-- TODO: add a GIF or screenshot here as soon as there is something to see.
-     It is the first thing a visitor looks at. -->
+![The car drives itself around the track: both ECUs on vcan0, the HUD plots lane error, steering, speed and pedals](docs/media/demo.gif)
+
+*The car at 50 km/h through a fast left-hander, a hairpin and an S-bend,
+with nobody at the keyboard. The plots on the right show the lane error,
+the steering (requested and actual) and the cruise control.*
 
 <!-- TODO (milestone M6): CI badge -->
 
-## Why
-
-Modern cars are distributed systems: dozens of ECUs exchanging messages on
-CAN under real-time constraints. This project rebuilds a small version of
-that end to end — vehicle physics, a bus, and firmware on a real RTOS — to
-practise embedded C, modern C++, and systems integration.
-
 ## Architecture
 
-```
-┌───────────────────────────┐
-│ sim/  C++20 · SDL3 · GL   │   the "physical car":
-│ physics · rendering · I/O │   publishes sensors, applies actuator commands
-└─────────────┬─────────────┘
-              │ SocketCAN
-═════════╤════╧════════════════╤═══════  vcan0
-         │                     │
-┌────────┴─────────┐  ┌────────┴─────────┐
-│ ecus/powertrain  │  │ ecus/steering    │
-│ cruise control   │  │ lane keeping     │
-│ Zephyr native_sim│  │ Zephyr native_sim│
-└──────────────────┘  └──────────────────┘
+```mermaid
+flowchart TB
+    car["<b>The#160;car</b><br/>sim/#160;·#160;C++20,#160;OpenGL<br/>bicycle#160;model,#160;10#160;ms#160;tick<br/>100#160;ms#160;command#160;timeout<br/>driver#160;HMI,#160;HUD"]
+    bus[("vcan0#160;·#160;SocketCAN")]
+    pt["<b>Powertrain#160;ECU</b><br/>Zephyr#160;·#160;native_sim<br/>cruise#160;control,#160;50#160;Hz<br/>PI"]
+    st["<b>Steering#160;ECU</b><br/>Zephyr#160;·#160;native_sim<br/>lane#160;keeping,#160;50#160;Hz<br/>feedforward#160;+#160;PD"]
 
-common/can: message IDs and payload layouts, shared by all of the above
-common/ecu: Zephyr helpers shared by the ECUs
+    car -- "CHASSIS · LANE · LAP · CRUISE_SET" --> bus
+    bus -- "STEER_CMD · DRIVE_CMD" --> car
+    bus -- "CHASSIS · CRUISE_SET · STEER_CMD" --> pt
+    pt -- "DRIVE_CMD" --> bus
+    bus -- "LANE · CHASSIS" --> st
+    st -- "STEER_CMD" --> bus
 ```
 
-The simulator plays the role of "the physical car": it publishes sensor
-values on the bus and applies actuator commands it receives. All control
-logic lives in the ECUs: the powertrain ECU holds the driver's set speed,
-the steering ECU keeps the car in the right-hand lane, and each one watches
-its inputs and fails safe when they go stale or invalid.
+- **The car** (`sim/`) is the plant. One loop on the CAN thread reads the
+  latest commands, checks them, steps the physics and sends the sensor
+  frames, every 10 ms, the way a hardware-in-the-loop rig runs its plant
+  model. The main thread only reads the keyboard and draws.
+- **The ECUs** (`ecus/`) are Zephyr applications. On `native_sim` each one
+  is a Linux process that reaches `vcan0` through Zephyr's own CAN driver, so
+  the firmware uses the same `can_send()`/`can_add_rx_filter()` API as on a
+  real board. Each one runs a periodic control thread at 50 Hz.
+- **The message set** (`common/can/`) is plain C11 pack/unpack code,
+  compiled into the simulator and, as a Zephyr module, into every ECU. A
+  DBC file describes the same frames for CAN tools.
+- **Fail-safes:** the car brakes if commands stop for 100 ms. Each ECU drops
+  stale or invalid inputs: the cruise control brakes, and the lane keeper
+  holds its last command for up to 300 ms, then sends "no command". The
+  powertrain ECU watches `STEER_CMD` and stops the car when steering is
+  lost.
 
-## Repository layout
+## CAN messages
 
-| Path        | Contents                                                        |
-|-------------|-----------------------------------------------------------------|
-| `sim/`      | Host simulator: C++20, SDL3, OpenGL 4.5                          |
-| `ecus/`     | One Zephyr application per ECU                                   |
-| `common/`   | Shared C code: the CAN protocol (sim and ECUs), ECU helpers      |
-| `scripts/`  | Dev and CI helpers (formatting, vcan setup, ...)                 |
-| `docs/`     | Design notes and the [development log](docs/devlog.md)           |
+| ID      | Frame        | From → to                          | Period | Signals                                                 |
+|---------|--------------|------------------------------------|--------|---------------------------------------------------------|
+| `0x100` | `STEER_CMD`  | steering → car, powertrain         | 20 ms  | steering angle (0.0001 rad)                             |
+| `0x101` | `DRIVE_CMD`  | powertrain → car                   | 20 ms  | throttle, brake (0.5 % steps)                           |
+| `0x200` | `CHASSIS`    | car → powertrain, steering         | 10 ms  | wheel speed (0.01 m/s), steering angle (0.0001 rad)     |
+| `0x210` | `LANE`       | car → steering                     | 20 ms  | lateral offset (1 mm), heading error, road curvature    |
+| `0x220` | `LAP`        | car → test rigs                    | 100 ms | distance along the track (0.1 m)                        |
+| `0x300` | `CRUISE_SET` | driver HMI (sim or test rig) → powertrain | 100 ms | set speed (0.01 m/s)                             |
 
-## Getting started
+Commands have the lowest IDs, so they win arbitration. Each ID has exactly
+one sender. Signals are little-endian integers with a fixed scale. A value
+that is NaN or out of range is sent as an **invalid marker** (e.g.
+`0x8000`) rather than clamped, and decodes to NaN, so a broken sensor never
+looks like a plausible reading. Byte layouts, ranges and `candump` examples
+are in [common/can](common/can/README.md), and the same frames are in
+[`car.dbc`](common/can/car.dbc).
 
-Tested on Ubuntu 24.04 under WSL2 (WSLg for the window).
+## Build and run (WSL2)
+
+Tested on Ubuntu 24.04 under WSL2 on Windows 11. WSLg shows the window.
+
+**1. Clone into a folder of its own.** The repo's parent folder becomes the
+Zephyr workspace: `zephyr/`, `modules/` and `.venv/` end up next to the repo.
 
 ```sh
-# Prerequisites (TODO: complete with the SDL3 X11 dev packages you installed)
-sudo apt install build-essential cmake git python3-jinja2 clang-format
-
-# Build and run the simulator (Debug by default; add --release for an optimised build)
-scripts/run.sh
-
-# Or step by step
-scripts/build.sh            # configures on first run, then builds into build/sim
-./build/sim/car_sim
+mkdir -p ~/dev && cd ~/dev
+git clone https://github.com/Balbin1234/zephyr-can-car-sim.git
+cd zephyr-can-car-sim
 ```
 
-From PowerShell on Windows: `wsl -d ubuntu-24.04 --cd ~/dev/zephyr-can-car-sim scripts/run.sh`
-
-### The CAN bus
+**2. The simulator.** CMake fetches SDL3, glad, GLM and Dear ImGui on the
+first build.
 
 ```sh
-sudo apt install can-utils     # candump, cansend
-
-scripts/vcan-up.sh             # create vcan0 (asks for sudo; again after a WSL restart)
-scripts/run.sh -- --can        # start with the bus driving; C switches keyboard/CAN
-candump -td vcan0              # watch the sim's frames: 0x200 every 10 ms, ...
+sudo apt install build-essential cmake ninja-build git pkg-config python3-jinja2 \
+    libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxfixes-dev \
+    libxinerama-dev libgl-dev libegl-dev
+scripts/run.sh          # build, then drive with the arrow keys or WASD
 ```
 
-The sim runs without `vcan0` too: the HUD says so and it keeps retrying.
-With nothing sending commands, CAN mode shows **CAN TIMEOUT** and the car
-brakes, which is the intended fail-safe. To drive it by hand, play the ECU:
-
-```sh
-while true; do cansend vcan0 100#0000; cansend vcan0 101#6400; sleep 0.02; done   # straight, 50 % throttle
-```
-
-The frames and signals are listed in [common/can](common/can/README.md).
-
-### The ECUs (Zephyr)
-
-The ECUs are Zephyr apps on `native_sim`: each one is a Linux process that
-talks to `vcan0` through Zephyr's own CAN driver. The Zephyr version is
-pinned in [`west.yml`](west.yml); the repo's parent folder becomes the west
-workspace (`zephyr/`, `modules/`, `.venv/` next to the repo).
+**3. The ECUs (Zephyr).** The Zephyr version is pinned in
+[`west.yml`](west.yml). The setup downloads Zephyr, its Python packages and
+the Zephyr SDK (about 3 GB, once).
 
 ```sh
 sudo apt install --no-install-recommends gcc-multilib g++-multilib python3-dev python3-venv \
-    device-tree-compiler gperf ccache wget xz-utils file make libmagic1
-scripts/zephyr-setup.sh             # venv, west, Zephyr v4.5.0, Zephyr SDK (~3 GB, once)
-
-scripts/up.sh                       # vcan0, the car and every ECU in one terminal; Ctrl+C stops all
-                                    # (+/- in the window set the cruise speed)
+    device-tree-compiler gperf ccache wget xz-utils file make libmagic1 can-utils
+scripts/zephyr-setup.sh
 ```
 
-One at a time works too: `scripts/run.sh -- --can` for the car, then
-`scripts/ecu-run.sh <name>` per ECU in its own terminal.
+**4. The whole car.** One terminal: `up.sh` creates `vcan0` (asks for
+sudo), builds what changed, then starts the car and every ECU with tagged
+output. Press `+` a few times in the window to set a cruise speed, and the
+car drives itself. Ctrl+C stops everything.
 
-The HUD plots set speed, speed, throttle and brake, and the lane error and
-steering. For numbers, let a test rig play the driver: the step test for the
-cruise control ([ecus/powertrain](ecus/powertrain/README.md)) and the lap
-check for lane keeping ([ecus/steering](ecus/steering/README.md)).
+```sh
+scripts/up.sh
+scripts/up.sh -- --cruise 50   # or start with the set speed at 50 km/h
+candump -td vcan0              # in another terminal: watch the bus
+```
+
+**Checks.** Results go to `build/`:
+
+```sh
+scripts/test.sh         # the sim's unit and bus tests (CTest)
+scripts/lap-check.sh    # lane keeping: starts the headless car and the ECUs, scores the
+                        # lane error per lap; exit 0 = PASS
+scripts/record-gif.sh   # record the GIF above
+
+# Cruise-control step test: set-speed steps, scored for rise time, overshoot,
+# settling time and steady-state error. The test plays the driver, so the
+# car runs without its own HMI:
+scripts/up.sh --only powertrain -- --no-hmi   # terminal 1
+scripts/step-test.sh                          # terminal 2
+```
+
+From PowerShell: `wsl -d Ubuntu-24.04 --cd ~/dev/zephyr-can-car-sim scripts/up.sh`.
+More on each part: [sim](sim/README.md), [ECUs](ecus/README.md),
+[scripts](scripts/README.md).
+
+## Repository layout
+
+| Path        | Contents                                                          |
+|-------------|-------------------------------------------------------------------|
+| `sim/`      | The car: physics, CAN node, rendering, HUD (C++20, SDL3, OpenGL 4.5) |
+| `ecus/`     | One Zephyr application per ECU: `powertrain`, `steering`           |
+| `common/`   | Shared C: the CAN message set (sim and ECUs), ECU helpers          |
+| `zephyr/`   | Makes the repo a Zephyr module, so ECUs can use `common/`          |
+| `scripts/`  | Build, run and test helpers                                        |
+| `docs/`     | The weekly [development log](docs/devlog.md)                       |
 
 ## Roadmap
 
-- [x] **M0 – Foundations**: repo layout, formatting, conventions
-- [x] **M1 – Window**: SDL3 + OpenGL 4.5 core context in WSLg
-- [x] **M2 – Car on screen**: a top-down car driven with the keyboard around a closed track
-  - [x] Structure: `sim_core` physics library, RAII `Window`, fixed-timestep loop at 100 Hz
-  - [x] Draw the car on a ground grid (shader, vertex buffer, 2D camera that follows the car)
-  - [x] Kinematic bicycle model + keyboard input; interpolated rendering
-  - [x] Closed track with a centre line
-  - [x] HUD with speed and steering angle
-- [x] **M3 – Virtual bus**: `vcan0` setup script, SocketCAN in the sim, shared message definitions in `common/`
-  - [x] `scripts/vcan-up.sh` creates `vcan0`
-  - [x] Message set in `common/can`: 5 frames, little-endian, invalid markers, pack/unpack in C11, `car.dbc`
-  - [x] SocketCAN in the sim: an I/O thread sends at 100/50/10 Hz from a 10 ms timer (worst jitter 0.14 ms on `vcan0`)
-  - [x] Keyboard/CAN switch (C), with a safe stop when commands are missing, stale or invalid
-  - [x] HUD: who drives, heading error, bus status, command age, CAN TIMEOUT
-  - [x] Tests: message-set contract (49 checks, incl. the DBC), link timing and the sim's bus node on `vcan0`
-  - [x] Physics on the bus's 10 ms tick: every CHASSIS frame is a new step, a command applies within one tick
-- [x] **M4 – First ECU**: Zephyr app on `native_sim` that reads sensor frames and sends actuator commands
-  - [x] West workspace with Zephyr v4.5.0 pinned in `west.yml`, Zephyr SDK 1.0.1, `scripts/zephyr-setup.sh`
-  - [x] `ecus/powertrain` skeleton for `native_sim`: CAN on `vcan0` via devicetree overlay, 1 kHz tick, 1 ms real-time sync (receive-to-send 0.9 ms median)
-  - [x] `CRUISE_SET` (0x300) in `common/can`; the sim sends it from `+`/`-` (`--no-hmi` to leave it to a test rig)
-  - [x] HUD plot of set speed, speed, throttle and brake; `scripts/step-test.sh` scores rise time, overshoot, settling and steady error
-  - [x] Firmware: CAN receive callbacks, a 50 Hz `k_timer` control thread, PI controller with anti-windup, ECU-side fail-safe, standstill hold
-  - [x] Tuned to Kp 0.5, Ki 0.15: 72 → 36 km/h settles in 1.8 s with 0.1 % overshoot and no steady error
-- [x] **M5 – Lane keeping**: a second ECU steers the car; shared ECU code; heartbeats and timeout handling
-  - [x] The repo is a Zephyr module: `common/ecu` helpers (inputs with their age, CAN setup, sending, the periodic loop); powertrain ported, step test unchanged
-  - [x] `LANE` grows to 6 bytes with the road's curvature (`Track::curvatureAt()`)
-  - [x] `scripts/up.sh` runs vcan0, the car and every ECU in one terminal; `car_sim --headless`
-  - [x] `scripts/lap-check.sh` scores lane error per lap and speed; HUD lane plot and lap stats
-  - [x] `ecus/steering`: curvature feedforward + PD at 50 Hz, clamped and rate-limited
-  - [x] Fail-safe: 300 ms bridge, then "no command"; powertrain supervises STEER_CMD and stops the car; `--lane-fault` to test it
-  - [x] Tuned to kp 0.4, kd 2.04: worst lane error 0.01–0.05 m at 29–90 km/h, stable to 115 km/h without feedforward
-- [ ] **M6 – CI**: GitHub Actions builds sim + ECUs, format check, Twister tests
-- [ ] **M7 – Polish**: HUD with bus traffic, logging/replay with `candump`, demo video
+- [x] **M0–M1 Foundations**: repo conventions; SDL3 + OpenGL 4.5 window in WSLg
+- [x] **M2 Car on screen**: kinematic bicycle model at 100 Hz, closed two-lane track, follow camera, HUD
+- [x] **M3 Virtual bus**: message set in C11 with invalid markers and a DBC; SocketCAN I/O thread (worst send jitter 0.14 ms); physics on the bus's 10 ms tick; safe stop on missing commands
+- [x] **M4 First ECU**: cruise control on Zephyr `native_sim`; PI with anti-windup and a fail-safe; 0.9 ms median receive-to-send; 72 → 36 km/h settles in 1.8 s with 0.1 % overshoot
+- [x] **M5 Lane keeping**: steering ECU with curvature feedforward + PD; shared ECU code as a Zephyr module; worst lane error 0.01–0.05 m at 29–90 km/h; steering fail-safe supervised by the powertrain ECU
+- [ ] **M6 CI**: GitHub Actions builds the sim and the ECUs, format check, Twister tests, the headless lap check
+- [ ] **M7 Polish**
+  - [x] README with architecture, message table and a demo GIF (`scripts/record-gif.sh`)
+  - [ ] HUD with bus traffic, logging/replay with `candump`, demo video
 
-The current milestone is broken into tasks; later ones get theirs when work
-starts. Week-by-week progress is in the [devlog](docs/devlog.md).
+Open points, roughly in order:
+
+- **Tyre grip.** The kinematic model has none, so the car can take an 11 m
+  bend at 90 km/h. Next: a lateral-acceleration limit or a dynamic bicycle
+  model, then a curve-speed limit in the powertrain ECU.
+- **A realistic lane sensor.** `LANE` carries exact values from the map.
+  A camera model would add latency, noise and look-ahead, and would mark
+  `LANE` invalid off the road so the fail-safe takes over.
+- Actuator lag in the sim, and host unit tests for the controllers.
+
+Week by week: the [devlog](docs/devlog.md).
+
+## How I use AI assistance
+
+I built this with Claude (Claude Code) as a pair programmer, and I want to
+be clear about the split:
+
+- **I made the design decisions:** the message set (IDs, scaling, invalid
+  markers), the control laws, the timeouts and fail-safe behaviour, how the
+  pieces are split. I review every change, run the checks myself, and
+  merge nothing I can't explain.
+- **I wrote** the vehicle physics (the kinematic bicycle model) and the
+  cruise-control ECU's control thread and PI controller, and tuned the
+  cruise control from step tests.
+- **Claude wrote** the plumbing (CMake, scripts, the OpenGL/ImGui front
+  end, the test rigs) and, from my specifications, the CAN pack/unpack code
+  and most of the lane-keeping ECU.
+
+Almost every commit has a `Co-authored-by: Claude` trailer, because most
+changes mix my code and Claude's. The [devlog](docs/devlog.md) says who did
+what, week by week.
 
 ## Contributing / conventions
 
