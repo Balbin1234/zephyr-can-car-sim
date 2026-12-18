@@ -21,6 +21,7 @@ the steering (requested and actual) and the cruise control.*
 ## Architecture
 
 ```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 320}}}%%
 flowchart TB
     car["<b>The car</b><br/>sim/ · C++20, OpenGL<br/>bicycle model, 10 ms tick<br/>100 ms command timeout<br/>driver HMI, HUD"]
     bus[("vcan0 · SocketCAN")]
