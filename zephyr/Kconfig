@@ -1,0 +1,31 @@
+# Kconfig for the car_sim module (zephyr/module.yml): the shared code an ECU
+# can switch on in its prj.conf. Shows up under "Modules" in menuconfig
+# (scripts/ecu-build.sh <name> -- -t menuconfig).
+
+menu "Car sim (common/)"
+
+config CAR_CAN
+	bool "CAN message set (common/can)"
+	help
+	  The car's frame IDs, payload layouts and pack/unpack functions:
+	  car_can.c, compiled into the app, and car_can.h on the include path.
+	  The simulator compiles the same file on the host.
+
+config CAR_ECU
+	bool "Shared ECU helpers (common/ecu)"
+	depends on CAN
+	select CAR_CAN
+	help
+	  Zephyr-only building blocks every ECU needs: receiving inputs with
+	  their age, CAN filter setup, the periodic control loop. Kept apart
+	  from common/can because the C++ simulator builds that folder too.
+
+if CAR_ECU
+# CONFIG_CAR_ECU_LOG_LEVEL for the helpers' own log lines (tag "car_ecu"),
+# the usual Zephyr way: 0 off ... 4 debug, default the system's default.
+module = CAR_ECU
+module-str = car_ecu
+source "subsys/logging/Kconfig.template.log_config"
+endif
+
+endmenu

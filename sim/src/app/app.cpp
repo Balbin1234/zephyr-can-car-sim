@@ -8,9 +8,14 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
+#include <cstdint>
+#include <ctime>
+#include <filesystem>
 #include <format>
 #include <iostream>
 #include <thread>
+#include <vector>
 
 namespace {
 
@@ -50,10 +55,14 @@ double secondsSince(CarNode::Clock::time_point then)
 App::App(const Options& options)
     : window_("Car Sim", kWindowWidth, kWindowHeight), hud_(window_.handle(), window_.glContext()),
       car_(VehicleParams{}, makeDefaultTrack(), kCanInterface, options.startInCanMode),
-      trackView_(car_.track()), canMode_(options.startInCanMode), hmi_(options.hmi)
+      trackView_(car_.track()), canMode_(options.startInCanMode), hmi_(options.hmi),
+      screenshotAt_(options.screenshotAt)
 {
     if (hmi_) {
         car_.setSetpoint(setpoint_); // CRUISE_SET goes out from now on, 0 m/s at first
+    }
+    if (options.laneFault) {
+        car_.setLaneFault(*options.laneFault);
     }
 
     if (!window_.setVsync(true)) {
@@ -67,8 +76,8 @@ App::App(const Options& options)
 
     std::cout << "drive: Up/W throttle | Down/S brake | Left/A, Right/D steer\n"
               << "keys:  C keyboard/CAN driving | +/- cruise set speed, 0 zero"
-              << (hmi_ ? "" : " (off: --no-hmi)") << " | Esc quit | F11 toggle frame cap | "
-              << "F12 stall physics 1 s (tests the catch-up cap)\n";
+              << (hmi_ ? "" : " (off: --no-hmi)") << " | Esc quit | F10 screenshot | "
+              << "F11 toggle frame cap | " << "F12 stall physics 1 s (tests the catch-up cap)\n";
 }
 
 void App::run()
@@ -86,11 +95,25 @@ void App::run()
             .speed    = snapshot.current.speed,
             .throttle = snapshot.command.throttle,
             .brake    = snapshot.command.brake,
+
+            .laneError    = snapshot.laps.laneError,
+            .headingError = headingError(snapshot.current.heading, snapshot.onTrack.heading),
+            .steerRequest = snapshot.command.steerAngle,
+            .steerActual  = snapshot.current.steerAngle,
+            .steerRoad    = std::atan(car_.params().wheelbase * snapshot.onTrack.curvature),
         });
         // The keys are sampled once per frame; the car's loop uses that
         // command for every step until the next frame (sample-and-hold).
         car_.setKeyboardCommand(readKeyboardCommand(snapshot.current, car_.params()));
         render(snapshot);
+        if (screenshotAt_ && secondsSince(car_.startedAt()) >= *screenshotAt_) {
+            screenshotAt_.reset();
+            screenshotRequested_ = true;
+        }
+        if (screenshotRequested_) {
+            screenshotRequested_ = false;
+            saveScreenshot(); // the finished frame, before it's swapped away
+        }
         window_.swap();
 
         recordFrame(frameStart, snapshot);
@@ -147,6 +170,9 @@ void App::handleKey(const SDL_KeyboardEvent& key)
     case SDLK_0:
     case SDLK_KP_0:
         changeSetpoint(-setpoint_);
+        break;
+    case SDLK_F10:
+        screenshotRequested_ = true;
         break;
     case SDLK_F11: // debug: compare capped vs uncapped timing
         capFrameRate_ = !capFrameRate_;
@@ -216,6 +242,8 @@ void App::render(const CarNode::Snapshot& snapshot)
         .trackLength   = car_.track().length(),
         .trackWidth    = car_.track().width(),
         .maxSteerAngle = car_.params().maxSteerAngle,
+        .laneMargin    = laneMargin(car_.track().width(), car_.params().width),
+        .laps          = snapshot.laps,
         .cruise =
             {
                 .hmi      = hmi_,
@@ -236,6 +264,47 @@ void App::render(const CarNode::Snapshot& snapshot)
                 .driveOk     = snapshot.guarded.driveOk,
             },
     });
+}
+
+// Reads the frame just drawn (scene + HUD, in the back buffer) and writes it
+// to build/screenshots/ as a PNG.
+void App::saveScreenshot()
+{
+    const glm::ivec2 size = window_.framebufferSize();
+    const auto rowBytes   = static_cast<std::size_t>(size.x) * 4;
+    std::vector<std::uint8_t> pixels(rowBytes * static_cast<std::size_t>(size.y));
+    glPixelStorei(GL_PACK_ALIGNMENT, 1);
+    glReadBuffer(GL_BACK);
+    glReadPixels(0, 0, size.x, size.y, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+
+    // OpenGL's first row is the bottom one; an image file's is the top one.
+    std::vector<std::uint8_t> flipped(pixels.size());
+    for (int y = 0; y < size.y; ++y) {
+        std::copy_n(&pixels[static_cast<std::size_t>(size.y - 1 - y) * rowBytes], rowBytes,
+                    &flipped[static_cast<std::size_t>(y) * rowBytes]);
+    }
+
+    const std::filesystem::path dir = "build/screenshots";
+    std::error_code error;
+    std::filesystem::create_directories(dir, error);
+    // Local time in the name (std::format of a system_clock time would be UTC).
+    const std::time_t now = std::time(nullptr);
+    std::tm local{};
+    localtime_r(&now, &local);
+    char name[64];
+    std::strftime(name, sizeof name, "car_sim-%Y%m%d-%H%M%S.png", &local);
+    const auto path = dir / name;
+
+    // RGBA32: the bytes in memory are R, G, B, A, as glReadPixels wrote them.
+    SDL_Surface* surface = SDL_CreateSurfaceFrom(size.x, size.y, SDL_PIXELFORMAT_RGBA32,
+                                                 flipped.data(), static_cast<int>(rowBytes));
+    const bool saved     = surface != nullptr && SDL_SavePNG(surface, path.c_str());
+    SDL_DestroySurface(surface); // fine with nullptr
+    if (saved) {
+        std::cout << "screenshot: " << path.string() << '\n';
+    } else {
+        std::cout << "screenshot failed: " << SDL_GetError() << '\n';
+    }
 }
 
 void App::paceFrame(double frameStart)

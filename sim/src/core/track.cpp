@@ -19,6 +19,9 @@ constexpr int kSamplesPerSegment = 64;
 // loops or cusps when control points are unevenly spaced.
 constexpr double kAlpha = 0.5;
 
+// Curvature is measured over this many points either side (2 x 2 x 0.5 m = 2 m).
+constexpr std::size_t kCurvatureHalfWindow = 2;
+
 // Into [-pi, pi].
 double wrapAngle(double angle)
 {
@@ -119,6 +122,19 @@ Track::Track(std::span<const glm::dvec2> controlPoints, double width, double spa
         distances_[i + 1]     = distances_[i] + glm::distance(points_[i], next);
         headings_[i]          = headingOf(next - prev); // central difference: smooth
     }
+
+    // Curvature = how fast the heading turns per metre: the heading change
+    // across +-kCurvatureHalfWindow points divided by the distance between
+    // them. A window of a few points smooths the small kinks the polyline has
+    // between neighbours.
+    curvatures_.resize(count);
+    for (std::size_t i = 0; i < count; ++i) {
+        const std::size_t ahead  = (i + kCurvatureHalfWindow) % count;
+        const std::size_t behind = (i + count - kCurvatureHalfWindow) % count;
+        const double arc =
+            2.0 * static_cast<double>(kCurvatureHalfWindow) * length() / static_cast<double>(count);
+        curvatures_[i] = wrapAngle(headings_[ahead] - headings_[behind]) / arc;
+    }
 }
 
 const std::vector<glm::dvec2>& Track::centreLine() const
@@ -165,6 +181,12 @@ double Track::headingAt(double distance) const
     return wrapAngle(from + u * wrapAngle(to - from)); // the short way round
 }
 
+double Track::curvatureAt(double distance) const
+{
+    const auto [i, u] = segmentAt(distance);
+    return std::lerp(curvatures_[i], curvatures_[(i + 1) % curvatures_.size()], u);
+}
+
 TrackPosition Track::locate(glm::dvec2 point) const
 {
     const std::size_t count = points_.size();
@@ -194,6 +216,7 @@ TrackPosition Track::locate(glm::dvec2 point) const
         .distance      = distance,
         .lateralOffset = std::copysign(std::sqrt(bestDistanceSq), bestSide),
         .heading       = headingAt(distance),
+        .curvature     = curvatureAt(distance),
     };
 }
 

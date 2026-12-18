@@ -19,7 +19,7 @@ invalid input, framing, and that `car.dbc` matches the header).
 | `STEER_CMD` | 0x100 | 2     | 20 ms (50 Hz)   | ECU    | `steer_angle`                    |
 | `DRIVE_CMD` | 0x101 | 2     | 20 ms (50 Hz)   | ECU    | `throttle`, `brake`              |
 | `CHASSIS`   | 0x200 | 4     | 10 ms (100 Hz)  | sim    | `wheel_speed`, `steer_angle`     |
-| `LANE`      | 0x210 | 4     | 20 ms (50 Hz)   | sim    | `lateral_offset`, `heading_error`|
+| `LANE`      | 0x210 | 6     | 20 ms (50 Hz)   | sim    | `lateral_offset`, `heading_error`, `curvature` |
 | `LAP`       | 0x220 | 2     | 100 ms (10 Hz)  | sim    | `distance`                       |
 | `CRUISE_SET`| 0x300 | 2     | 100 ms (10 Hz)  | HMI    | `set_speed`                      |
 
@@ -43,12 +43,23 @@ All little-endian, offset 0, unused bytes 0.
 | `CHASSIS.steer_angle`     | 2–3   | int16  | 0.0001 rad | ±3.2767 rad        | 0x8000         |
 | `LANE.lateral_offset`     | 0–1   | int16  | 0.001 m    | ±32.767 m          | 0x8000         |
 | `LANE.heading_error`      | 2–3   | int16  | 0.0001 rad | ±3.2767 rad        | 0x8000         |
+| `LANE.curvature`          | 4–5   | int16  | 0.00001 1/m | ±0.32767 1/m      | 0x8000         |
 | `LAP.distance`            | 0–1   | uint16 | 0.1 m      | 0 … 6553.4 m       | 0xFFFF         |
 | `CRUISE_SET.set_speed`    | 0–1   | uint16 | 0.01 m/s   | 0 … 655.34 m/s     | 0xFFFF         |
 
-Angles and offsets are positive to the left (ISO 8855). Throttle and brake
-are fractions, so raw 200 = 100 %; raw 201–254 is out of range and also
-decodes as invalid.
+Angles, offsets and curvature are positive to the left (ISO 8855): a road
+bending left has positive curvature (1/radius). LANE carries the quantities a
+lane camera reports (offset, heading, curvature, its C0–C2), but as ideal
+values: exact, from the sim's map, at the point of the centre line nearest the
+car's rear-axle centre, with no look-ahead, noise or delay. A real camera
+estimates a polynomial for the road ahead, filtered and late.
+
+±0.32767 1/m allows radii down to 3.05 m; the default track's tightest is
+about 11 m (0.09 1/m). That is far tighter than the roads a real lane-keeping
+system is designed for, which is fine for a sim.
+
+Throttle and brake are fractions, so raw 200 = 100 %; raw 201–254 is out of
+range and also decodes as invalid.
 
 ## Invalid values
 
@@ -66,4 +77,12 @@ so `candump` shows
 
 ```
 vcan0  200   [4]  D2 04 18 FC
+```
+
+`LANE` in the right lane (−1.75 m), pointing 0.0123 rad left of the road,
+in a 12 m left-hander (0.08333 1/m): raw −1750 = 0xF92A, 123 = 0x007B and
+8333 = 0x208D:
+
+```
+vcan0  210   [6]  2A F9 7B 00 8D 20
 ```

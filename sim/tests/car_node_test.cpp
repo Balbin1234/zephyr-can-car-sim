@@ -4,6 +4,7 @@
 //   - every CHASSIS frame carries a new step (no repeats while the car moves)
 //   - a command frame takes effect on the bus within one tick
 //   - missed ticks are caught up, but at most 0.25 s of them at once
+//   - an injected LANE fault blinds LANE for exactly its window
 //
 // Needs vcan0 (scripts/vcan-up.sh); reports SKIP (exit 77) without it.
 // Don't run the simulator at the same time: it sends the same IDs.
@@ -186,6 +187,36 @@ void catchUpIsCapped()
           std::format("{} skipped, sim {:.0f} ms behind wall", s.skippedSteps, behind * 1000));
 }
 
+void laneFaultBlindsLane()
+{
+    CanSocket ecu = listenTo(CAR_CAN_ID_LANE);
+    CarNode car   = makeCar(false);
+    car.setLaneFault({.at = 0.2, .duration = 0.3});
+
+    // LANE every 20 ms; classify each frame as it comes, in order.
+    std::vector<bool> invalid; // true: all three signals invalid
+    const auto end = Clock::now() + 800ms;
+    while (Clock::now() < end) {
+        if (const auto r = ecu.receive()) {
+            car_can_lane msg{};
+            invalid.push_back(car_can_lane_unpack(&msg, r->frame.data, r->frame.len) == 3);
+        } else {
+            std::this_thread::sleep_for(100us);
+        }
+    }
+    // Expected: valid, then one run of ~15 invalid (0.3 s), then valid again.
+    int runs = 0;
+    int bad  = 0;
+    for (std::size_t i = 0; i < invalid.size(); ++i) {
+        bad += invalid[i] ? 1 : 0;
+        runs += invalid[i] && (i == 0 || !invalid[i - 1]) ? 1 : 0;
+    }
+    const bool framed = !invalid.empty() && !invalid.front() && !invalid.back();
+    check(runs == 1 && bad >= 14 && bad <= 16 && framed && invalid.size() >= 38,
+          "--lane-fault: LANE invalid for its window, valid before and after",
+          std::format("{} LANE frames, {} invalid in {} run(s)", invalid.size(), bad, runs));
+}
+
 } // namespace
 
 int main()
@@ -198,5 +229,6 @@ int main()
     everyChassisFrameIsFresh();
     commandAppliesWithinOneTick();
     catchUpIsCapped();
+    laneFaultBlindsLane();
     return test::report();
 }

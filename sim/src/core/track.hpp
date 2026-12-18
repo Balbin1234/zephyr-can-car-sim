@@ -10,6 +10,7 @@ struct TrackPosition {
     double distance      = 0.0; // [m] along the centre line from the start, in [0, length)
     double lateralOffset = 0.0; // [m] from the centre line: + left, - right (ISO 8855)
     double heading       = 0.0; // [rad] direction of the centre line there, in [-pi, pi]
+    double curvature     = 0.0; // [1/m] of the centre line there: 1/radius, + bends left
 };
 
 // A closed road, described by its centre line and its width.
@@ -36,6 +37,9 @@ public:
     // The centre line at `distance` metres from the start (any value; it wraps).
     glm::dvec2 pointAt(double distance) const;
     double headingAt(double distance) const; // [rad], smooth between polyline points
+    // [1/m] 1/radius of the centre line, + = bends left (counter-clockwise),
+    // averaged over about 2 m so the polyline's corners don't show up as spikes.
+    double curvatureAt(double distance) const;
 
     // The closest point on the centre line to `point`, as a TrackPosition.
     // Checks every segment: fine for a few thousand points at 100 Hz.
@@ -52,6 +56,7 @@ private:
     std::vector<glm::dvec2> points_;
     std::vector<double> distances_; // [m] at each point; one extra entry = length
     std::vector<double> headings_;  // [rad] tangent direction at each point
+    std::vector<double> curvatures_; // [1/m] at each point
     double width_ = 0.0;
 };
 

@@ -1,0 +1,16 @@
+# Makes this repository a Zephyr module, so every ECU build can use the code
+# in common/ without listing it.
+#
+# West finds it on its own: the repo is the workspace's manifest repository
+# (see west.yml), and Zephyr scans every west project for zephyr/module.yml.
+# At build time Zephyr then
+#   - adds zephyr/Kconfig to the "Modules" menu, so an ECU can turn the
+#     shared code on in its prj.conf (CONFIG_CAR_CAN=y, CONFIG_CAR_ECU=y), and
+#   - runs zephyr/CMakeLists.txt, which compiles whatever is turned on.
+#
+# Check that it's found: west build ... prints "-- Including module: car_sim"
+# (or run `west list -f "{name} {path}"` and look for the manifest entry).
+name: car_sim
+build:
+  cmake: zephyr
+  kconfig: zephyr/Kconfig

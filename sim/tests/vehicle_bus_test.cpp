@@ -59,6 +59,7 @@ void sensorsGoOutAtTheirRates()
                  .steerAngle    = -0.1,
                  .lateralOffset = -1.75,
                  .headingError  = 0.0123,
+                 .curvature     = -0.0625,
                  .lapDistance   = 443.2});
 
     std::map<canid_t, int> count;
@@ -92,10 +93,12 @@ void sensorsGoOutAtTheirRates()
     check(bad == 0 && c.len == CAR_CAN_DLC_CHASSIS && l.len == CAR_CAN_DLC_LANE &&
               p.len == CAR_CAN_DLC_LAP && near(chassis.wheel_speed, 12.34, 0.005) &&
               near(chassis.steer_angle, -0.1, 5e-5) && near(lane.lateral_offset, -1.75, 5e-4) &&
-              near(lane.heading_error, 0.0123, 5e-5) && near(lap.distance, 443.2, 0.05),
+              near(lane.heading_error, 0.0123, 5e-5) && near(lane.curvature, -0.0625, 5e-6) &&
+              near(lap.distance, 443.2, 0.05),
           "the ECU side decodes the published readings",
-          std::format("{:.2f} m/s, {:.4f} rad, {:.3f} m, {:.4f} rad, {:.1f} m", chassis.wheel_speed,
-                      chassis.steer_angle, lane.lateral_offset, lane.heading_error, lap.distance));
+          std::format("{:.2f} m/s, {:.4f} rad, {:.3f} m, {:.4f} rad, {:.5f} 1/m, {:.1f} m",
+                      chassis.wheel_speed, chassis.steer_angle, lane.lateral_offset,
+                      lane.heading_error, lane.curvature, lap.distance));
 
     // A reading that doesn't fit goes out as the invalid marker.
     bus.publish({.wheelSpeed = NAN, .lapDistance = 10.0});

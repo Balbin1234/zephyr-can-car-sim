@@ -1,12 +1,14 @@
 #include "can/car_node.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <thread>
 #include <utility>
 
 CarNode::CarNode(const VehicleParams& params, Track track, const std::string& interface,
                  bool canMode)
-    : startedAt_(Clock::now()), sim_(params, std::move(track)), canMode_(canMode),
+    : startedAt_(Clock::now()), sim_(params, std::move(track)),
+      laps_(sim_.track().length(), rightLaneCentre(sim_.track().width())), canMode_(canMode),
       steppedAt_(startedAt_), bus_(interface)
 {
     bus_.setTickHandler([this](std::uint64_t ticks) { tick(ticks); });
@@ -37,6 +39,12 @@ void CarNode::setSetpoint(double speed)
     hmiSetpoint_ = speed;
 }
 
+void CarNode::setLaneFault(const LaneFault& fault)
+{
+    const std::lock_guard lock(mutex_);
+    laneFault_ = fault;
+}
+
 CarNode::Snapshot CarNode::snapshot() const
 {
     const std::lock_guard lock(mutex_);
@@ -49,7 +57,9 @@ CarNode::Snapshot CarNode::snapshot() const
         .guarded      = guarded_,
         .hmiSetpoint  = hmiSetpoint_,
         .busSetpoint  = busSetpoint_,
+        .laps         = laps_.stats(),
         .canMode      = canMode_,
+        .laneFault    = laneFaultActive_,
         .simTime      = sim_.time(),
         .steps        = sim_.tickCount(),
         .skippedSteps = skippedSteps_,
@@ -86,6 +96,7 @@ void CarNode::tick(std::uint64_t ticks)
         const VehicleCommand command = canMode_ ? guarded_.command : keyboardCommand_;
         for (std::uint64_t i = 0; i < steps; ++i) {
             sim_.step(command, kDt);
+            laps_.update(sim_.time(), sim_.trackPosition());
         }
         skippedSteps_ += ticks - steps;
         steppedAt_ = Clock::now();
@@ -97,8 +108,19 @@ void CarNode::tick(std::uint64_t ticks)
                              .steerAngle    = car.steerAngle,
                              .lateralOffset = road.lateralOffset,
                              .headingError  = headingError(car.heading, road.heading),
+                             .curvature     = road.curvature,
                              .lapDistance   = road.distance,
         };
+
+        // Injected fault: NAN packs as the invalid marker.
+        const double t = sim_.time();
+        laneFaultActive_ =
+            laneFault_ && t >= laneFault_->at && t < laneFault_->at + laneFault_->duration;
+        if (laneFaultActive_) {
+            readings.lateralOffset = NAN;
+            readings.headingError  = NAN;
+            readings.curvature     = NAN;
+        }
     }
     // Sent right after this handler returns, in this same tick.
     bus_.publish(readings);

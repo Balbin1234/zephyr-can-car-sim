@@ -1,0 +1,28 @@
+/*
+ * Devicetree overlay for native_sim: describes the "hardware" this ECU runs
+ * on. Zephyr merges it into the board's own devicetree
+ * (zephyr/boards/native/native_sim/native_sim.dts) at build time; the merged
+ * result is in build/steering/zephyr/zephyr.dts.
+ *
+ * native_sim has two CAN controllers: a software loopback (the default bus)
+ * and can0, a driver that opens a host SocketCAN interface. Turn can0 on,
+ * point it at vcan0, and make it the bus the app gets from
+ * DT_CHOSEN(zephyr_canbus). The interface can still be changed at run time
+ * with zephyr.exe --can-if=<name>.
+ */
+
+/ {
+	chosen {
+		zephyr,canbus = &can0;
+	};
+};
+
+&can0 {
+	status = "okay";
+	host-interface = "vcan0";
+};
+
+/* Not used: one CAN controller, so there's no doubt which bus the app is on. */
+&can_loopback0 {
+	status = "disabled";
+};
