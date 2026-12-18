@@ -12,3 +12,7 @@ project(powertrain LANGUAGES C)
 # Only this ECU's own code. The CAN message set comes from the repo's Zephyr
 # module (zephyr/module.yml), switched on with CONFIG_CAR_CAN in prj.conf.
 target_sources(app PRIVATE src/main.c src/pi.c)
+
+# The repo's strict warnings (-Wall -Wextra -Wpedantic -Werror) for our
+# sources only; Zephyr's code keeps its own flags. Defined by the module.
+target_link_libraries(app PRIVATE car_sim_warnings)

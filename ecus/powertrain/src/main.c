@@ -272,7 +272,7 @@ static void control_thread(void* a, void* b, void* c)
 /* name, stack [bytes], entry, 3 args, priority (lower = more urgent; main()
  * runs at 0), options, start delay: SYS_FOREVER_MS = not until main() calls
  * k_thread_start(), so nothing is sent before the CAN controller has started. */
-K_THREAD_DEFINE(control_tid, 2048, control_thread, NULL, NULL, NULL, 5, 0, SYS_FOREVER_MS);
+CAR_THREAD_DEFINE(control_tid, 2048, control_thread, NULL, NULL, NULL, 5, 0, SYS_FOREVER_MS);
 
 int main(void)
 {

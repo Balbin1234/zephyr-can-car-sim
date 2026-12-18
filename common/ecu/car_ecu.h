@@ -97,6 +97,23 @@ int car_ecu_can_init(const struct device* dev, const struct car_rx* rx, size_t c
  * native_sim that deadlocks). Returns 0 or -errno. */
 int car_ecu_send(const struct device* dev, const struct can_frame* frame);
 
+/* --- Threads ------------------------------------------------------------------- */
+
+/* K_THREAD_DEFINE with the same arguments, minus one false alarm from our
+ * -Wpedantic: Zephyr's macro stores the start delay as a compound literal,
+ * (k_timeout_t){...}, which ISO C doesn't count as a constant expression in a
+ * static initializer (GNU C, which Zephyr is written in, accepts it). GCC
+ * reports it on the caller's line, so -isystem on Zephyr's headers can't hide
+ * it. The pragmas switch -Wpedantic off for this one definition only:
+ *     CAR_THREAD_DEFINE(control_tid, 2048, control_thread, NULL, NULL, NULL, 5, 0, 0);
+ * A pragma can't go inside a declaration, so the macro ends the definition
+ * with its own ';' before the pop. The _Static_assert after it does nothing
+ * but take the caller's ';' (a lone ';' would trip -Wpedantic as well). */
+#define CAR_THREAD_DEFINE(...)                                                                     \
+    _Pragma("GCC diagnostic push") _Pragma("GCC diagnostic ignored \"-Wpedantic\"")                \
+        K_THREAD_DEFINE(__VA_ARGS__);                                                              \
+    _Pragma("GCC diagnostic pop") _Static_assert(1, "takes the caller's ';'")
+
 /* --- The periodic loop ------------------------------------------------------- */
 
 /* A fixed-rate period on a kernel timer: it fires on its own schedule, so a

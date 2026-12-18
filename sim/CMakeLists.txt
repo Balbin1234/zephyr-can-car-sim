@@ -89,9 +89,20 @@ target_include_directories(imgui SYSTEM PUBLIC    # SYSTEM: no warnings from ImG
 target_link_libraries(imgui PUBLIC SDL3::SDL3)
 
 # --- Shared settings for our own targets -----------------------------------
-# Warnings for our own code only; third-party targets never link this.
+# Warnings for our own code only; third-party targets never link this, and
+# their headers come in as SYSTEM includes, so they can't trip it either.
+# The ECUs use the same set (zephyr/CMakeLists.txt).
+#
+# -Werror because a warning nobody has to fix gets ignored. The switch is for
+# a newer compiler that adds warnings before the code is fixed (cached: it
+# stays OFF in that build folder until set back to ON):
+#   cmake -B build/sim -DCAR_SIM_WARNINGS_AS_ERRORS=OFF
+option(CAR_SIM_WARNINGS_AS_ERRORS "Treat warnings in our own code as errors" ON)
 add_library(project_warnings INTERFACE)
-target_compile_options(project_warnings INTERFACE -Wall -Wextra -Wpedantic)
+target_compile_options(project_warnings INTERFACE
+    -Wall -Wextra -Wpedantic
+    $<$<BOOL:${CAR_SIM_WARNINGS_AS_ERRORS}>:-Werror>
+)
 
 # --- sim_core: vehicle physics and simulation state -------------------------
 # Pure C++ + GLM. It deliberately does NOT link SDL or glad, so any SDL/GL

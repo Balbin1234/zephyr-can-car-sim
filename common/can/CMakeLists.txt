@@ -9,9 +9,11 @@ target_include_directories(car_can PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})   # #incl
 target_compile_features(car_can PUBLIC c_std_11)
 set_target_properties(car_can PROPERTIES C_EXTENSIONS OFF)   # -std=c11, not gnu11
 
-# Byte packing is where silent truncation bites: make every narrowing
-# conversion an explicit cast.
-target_compile_options(car_can PRIVATE -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion)
+# The sim's warning set (sim/CMakeLists.txt: project_warnings, -Werror
+# included), plus: byte packing is where silent truncation bites, so make
+# every narrowing conversion an explicit cast.
+target_link_libraries(car_can PRIVATE project_warnings)
+target_compile_options(car_can PRIVATE -Wconversion -Wsign-conversion)
 
 # lroundf() and friends live in libm on Linux.
 find_library(MATH_LIBRARY m)

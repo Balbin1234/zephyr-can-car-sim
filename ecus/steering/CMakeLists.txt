@@ -11,3 +11,7 @@ project(steering LANGUAGES C)
 # Only this ECU's own code. The CAN message set and the shared ECU
 # helpers come from the repo's Zephyr module, switched on in prj.conf.
 target_sources(app PRIVATE src/main.c src/pd.c)
+
+# The repo's strict warnings (-Wall -Wextra -Wpedantic -Werror) for our
+# sources only; Zephyr's code keeps its own flags. Defined by the module.
+target_link_libraries(app PRIVATE car_sim_warnings)
