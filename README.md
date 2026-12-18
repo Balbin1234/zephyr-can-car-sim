@@ -21,12 +21,11 @@ the steering (requested and actual) and the cruise control.*
 ## Architecture
 
 ```mermaid
-%%{init: {"flowchart": {"wrappingWidth": 320}}}%%
 flowchart TB
-    car["<b>The car</b><br/>sim/ · C++20, OpenGL<br/>bicycle model, 10 ms tick<br/>100 ms command timeout<br/>driver HMI, HUD"]
-    bus[("vcan0 · SocketCAN")]
-    pt["<b>Powertrain ECU</b><br/>Zephyr · native_sim<br/>cruise control, 50 Hz<br/>PI"]
-    st["<b>Steering ECU</b><br/>Zephyr · native_sim<br/>lane keeping, 50 Hz<br/>feedforward + PD"]
+    car["<b>The#160;car</b><br/>sim/#160;·#160;C++20,#160;OpenGL<br/>bicycle#160;model,#160;10#160;ms#160;tick<br/>100#160;ms#160;command#160;timeout<br/>driver#160;HMI,#160;HUD"]
+    bus[("vcan0#160;·#160;SocketCAN")]
+    pt["<b>Powertrain#160;ECU</b><br/>Zephyr#160;·#160;native_sim<br/>cruise#160;control,#160;50#160;Hz<br/>PI"]
+    st["<b>Steering#160;ECU</b><br/>Zephyr#160;·#160;native_sim<br/>lane#160;keeping,#160;50#160;Hz<br/>feedforward#160;+#160;PD"]
 
     car -- "CHASSIS · LANE · LAP · CRUISE_SET" --> bus
     bus -- "STEER_CMD · DRIVE_CMD" --> car
